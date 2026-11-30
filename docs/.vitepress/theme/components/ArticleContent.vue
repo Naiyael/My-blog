@@ -1,7 +1,7 @@
 <script setup>
 import {ref,computed,watch,onMounted,onUnmounted,nextTick} from 'vue';
 import {renderMarkdownDocument,headingSlug} from './cms-client';
-const props=defineProps({content:{type:String,default:''},compact:{type:Boolean,default:false}});
+const props=defineProps({content:{type:String,default:''},compact:{type:Boolean,default:false},hideOutline:{type:Boolean,default:false}});
 const documentData=computed(()=>renderMarkdownDocument(props.content));
 const body=ref(null),headings=ref([]),active=ref(''),mobileToc=ref(null),desktopToc=ref(null),progress=ref(0);
 const minLevel=computed(()=>headings.value.length?Math.min(...headings.value.map(item=>item.level)):1);
@@ -35,8 +35,8 @@ function jump(heading){
 function followHash(){let id;try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}const target=elementFor(id);if(target){active.value=id;nextTick(()=>target.scrollIntoView({block:'start',behavior:'auto'}));}}
 function indent(heading){return {'--toc-level':Math.max(0,heading.level-minLevel.value)};}
 async function copyText(text){
-  if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return;}
-  const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.cssText='position:fixed;opacity:0;pointer-events:none';document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();
+  if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(text);return;}catch{}}
+  const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.cssText='position:fixed;opacity:0;pointer-events:none';document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok)throw new Error('copy failed');
 }
 async function onProseClick(event){
   const button=event.target.closest?.('.code-copy-btn');if(!button)return;
@@ -55,14 +55,14 @@ onMounted(()=>{mounted=true;collect();observer=new MutationObserver(scheduleColl
 onUnmounted(()=>{mounted=false;observer?.disconnect();cancelAnimationFrame(collectFrame);cancelAnimationFrame(scrollFrame);window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onScroll);window.removeEventListener('hashchange',followHash);});
 </script>
 <template>
-<div class="article-reader" :class="{'has-outline':headings.length,'is-compact':compact}">
+<div class="article-reader" :class="{'has-outline':headings.length&&!hideOutline,'is-compact':compact}">
   <div v-if="!compact&&progress>0.004" class="reading-progress" aria-hidden="true"><span :style="{transform:`scaleX(${progress})`}"></span></div>
   <div class="article-main">
     <header v-if="$slots.header" class="article-header"><slot name="header" /></header>
-    <details v-if="headings.length" ref="mobileToc" class="article-toc-mobile"><summary><span>本文目录</span><small>{{headings.length}} 个标题</small><svg class="article-toc-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav aria-label="文章目录"><ol><li v-for="heading in headings" :key="heading.id" :style="indent(heading)"><a :href="'#'+encodeURIComponent(heading.id)" :class="{'is-active':active===heading.id}" :aria-current="active===heading.id?'location':undefined" @click.prevent="jump(heading)">{{heading.title}}</a></li></ol></nav></details>
+    <details v-if="headings.length&&!hideOutline" ref="mobileToc" class="article-toc-mobile"><summary><span>本文目录</span><small>{{headings.length}} 节</small><svg class="article-toc-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav aria-label="文章目录"><ol><li v-for="heading in headings" :key="heading.id" :style="indent(heading)"><a :href="'#'+encodeURIComponent(heading.id)" :class="{'is-active':active===heading.id}" :aria-current="active===heading.id?'location':undefined" @click.prevent="jump(heading)">{{heading.title}}</a></li></ol></nav></details>
     <div ref="body" class="article-prose" @click="onProseClick"><div class="vp-doc reading-body" v-html="documentData.html"></div><div v-if="$slots.default" class="vp-doc article-extra-body"><slot /></div></div>
     <footer v-if="$slots.footer" class="article-footer"><slot name="footer" /></footer>
   </div>
-  <aside v-if="headings.length&&!compact" ref="desktopToc" class="article-toc-desktop"><nav class="article-toc-card" aria-label="文章目录"><header><strong>本文目录</strong><span>{{headings.length}}</span></header><ol><li v-for="heading in headings" :key="heading.id" :style="indent(heading)"><a :href="'#'+encodeURIComponent(heading.id)" :class="{'is-active':active===heading.id}" :aria-current="active===heading.id?'location':undefined" @click.prevent="jump(heading)">{{heading.title}}</a></li></ol><span class="article-toc-note">随阅读定位到当前章节</span></nav></aside>
+  <aside v-if="headings.length&&!compact&&!hideOutline" ref="desktopToc" class="article-toc-desktop"><nav class="article-toc-card" aria-label="文章目录"><header><strong>本文目录</strong><span>{{headings.length}}</span></header><ol><li v-for="heading in headings" :key="heading.id" :style="indent(heading)"><a :href="'#'+encodeURIComponent(heading.id)" :class="{'is-active':active===heading.id}" :aria-current="active===heading.id?'location':undefined" @click.prevent="jump(heading)">{{heading.title}}</a></li></ol></nav></aside>
 </div>
 </template>

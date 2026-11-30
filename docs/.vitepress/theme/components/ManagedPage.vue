@@ -97,17 +97,17 @@ onMounted(() => {
     <p class="cms-muted">{{ error }}</p>
     <button @click="load">重新加载</button>
   </div>
-  <ArticleContent v-else :content="displayContent">
+  <ArticleContent v-else :content="displayContent" :hide-outline="['about', 'codeforces', 'luogu'].includes(pageKey)">
     <template #header>
       <a class="reading-back" href="/">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 8h-9M7.5 4l-4 4 4 4"/></svg>
         返回首页
       </a>
 
-      <!-- About Page Hero -->
+      <!-- About Page Header -->
       <div v-if="pageKey === 'about'" class="managed-hero is-about">
         <div class="about-hero-avatar">
-          <img src="/images/avatar.jpg" alt="Naiyael" width="92" height="92">
+          <img src="/images/avatar-soft.png" alt="Naiyael" width="84" height="84">
         </div>
         <div class="about-hero-main">
           <div class="about-hero-top">
@@ -126,22 +126,17 @@ onMounted(() => {
             </a>
             <a href="/journal.html" class="managed-action-pill">
               <span>文章归档</span>
-              <svg class="ui-arrow-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg>
             </a>
           </div>
         </div>
       </div>
 
-      <!-- Codeforces Page Hero -->
+      <!-- Codeforces Page Header -->
       <div v-else-if="pageKey === 'codeforces'" class="managed-hero is-oj is-cf" :class="'tier-' + CF_TIER">
         <div class="oj-hero-main">
-          <div class="oj-hero-eyebrow">
-            <span class="oj-hero-badge is-cf">CF</span>
-            <span>CODEFORCES PROFILE</span>
-            <span class="oj-hero-handle">{{ cf.handle || 'qiushan233' }}</span>
-          </div>
           <div class="oj-hero-title-row">
             <h1>{{ post.title }}</h1>
+            <span class="oj-hero-handle">{{ cf.handle || 'qiushan233' }}</span>
             <span class="oj-hero-rank-pill">{{ cfRankLabel }} · {{ cf.rating }}</span>
           </div>
           <p v-if="post.excerpt" class="managed-hero-desc">{{ post.excerpt }}</p>
@@ -155,16 +150,12 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Luogu Page Hero -->
+      <!-- Luogu Page Header -->
       <div v-else-if="pageKey === 'luogu'" class="managed-hero is-oj is-lg">
         <div class="oj-hero-main">
-          <div class="oj-hero-eyebrow">
-            <span class="oj-hero-badge is-lg">LG</span>
-            <span>LUOGU PRACTICE</span>
-            <span class="oj-hero-handle">UID 1589332</span>
-          </div>
           <div class="oj-hero-title-row">
             <h1>{{ post.title }}</h1>
+            <span class="oj-hero-handle">UID 1589332</span>
             <span v-if="luoguBadge" class="oj-lg-hero-pill" :style="{ '--lg-color': luoguBadge.hex }">
               <i aria-hidden="true"></i>{{ luoguBadge.label }}
             </span>

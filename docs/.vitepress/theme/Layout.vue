@@ -6,13 +6,14 @@ import OjStatsCard from './components/OjStatsCard.vue';
 import PersonalStackCard from './components/PersonalStackCard.vue';
 import SiteNavigation from './components/SiteNavigation.vue';
 import SiteSearch from './components/SiteSearch.vue';
-import ThemeToggle from './components/ThemeToggle.vue';
+import VideoBackground from './components/VideoBackground.vue';
 </script>
 <template>
   <Teek.Layout>
+    <template #layout-top><VideoBackground /></template>
     <template #teek-home-before><h1 class="cms-sr-only">Naiyael 的个人主页</h1></template>
     <template #nav-bar-content-before><SiteSearch /></template>
-    <template #nav-bar-content-after><SiteNavigation /><ThemeToggle /></template>
+    <template #nav-bar-content-after><SiteNavigation /></template>
     <template #teek-home-post-before><PublishedPosts home /></template>
     <template #teek-home-card-my-after>
       <ContentStats mode="summary" />

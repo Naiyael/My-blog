@@ -78,6 +78,18 @@ const COPY_BTN_HTML =
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 
+const defaultTableOpen =
+  md.renderer.rules.table_open || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+const defaultTableClose =
+  md.renderer.rules.table_close || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+
+md.renderer.rules.table_open = (tokens, idx, options, env, self) =>
+  `<div class="table-scroll" tabindex="0" role="region" aria-label="可横向滚动的数据表格">` +
+  defaultTableOpen(tokens, idx, options, env, self);
+
+md.renderer.rules.table_close = (tokens, idx, options, env, self) =>
+  defaultTableClose(tokens, idx, options, env, self) + `</div>\n`;
+
 md.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const rawLang = (token.info || '').trim().split(/\s+/)[0]?.toLowerCase() || '';
@@ -131,9 +143,44 @@ function inlineText(tokens) {
     .join('');
 }
 
+const CJK_CHAR = '[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]';
+const CJK_CLOSE_PUNCT = '[？。！：；，、）》」』】”’]';
+const CJK_OPEN_PUNCT = '[“‘（《「『【]';
+const RE_CJK_CLOSE_STRONG = new RegExp(`(\\*\\*[^*\\n]+?${CJK_CLOSE_PUNCT})\\*\\*(?=${CJK_CHAR})`, 'g');
+const RE_CJK_OPEN_STRONG = new RegExp(`(?<=${CJK_CHAR})\\*\\*(?=${CJK_OPEN_PUNCT}[^*\\n]+?\\*\\*)`, 'g');
+
+function normalizeCjkEmphasisLine(line) {
+  // Mask inline code spans (`...`) so bold spans containing inline code still normalize cleanly.
+  const codeSpans = [];
+  const masked = line.replace(/(`+[^`]*`+)/g, (match) => {
+    const id = codeSpans.push(match) - 1;
+    return `\uE000${id}\uE001`;
+  });
+  const fixed = masked.replace(RE_CJK_CLOSE_STRONG, '$1** ').replace(RE_CJK_OPEN_STRONG, ' **');
+  return fixed.replace(/\uE000(\d+)\uE001/g, (_, idx) => codeSpans[Number(idx)]);
+}
+
+function normalizeCjkEmphasis(content) {
+  const lines = String(content || '').split('\n');
+  let fence = '';
+  return lines
+    .map((line) => {
+      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1][0];
+        if (!fence) fence = marker;
+        else if (fence === marker && new RegExp(`^\\s*${marker}{3,}\\s*$`).test(line)) fence = '';
+        return line;
+      }
+      if (fence || /^(?: {4}|\t)/.test(line) || !line.includes('**')) return line;
+      return normalizeCjkEmphasisLine(line);
+    })
+    .join('\n');
+}
+
 export function renderMarkdownDocument(content) {
   const env = {};
-  const tokens = md.parse(content || '', env);
+  const tokens = md.parse(normalizeCjkEmphasis(content), env);
   const headings = [];
   const ids = new Set();
   tokens.forEach((token, index) => {
@@ -151,7 +198,7 @@ export function renderMarkdownDocument(content) {
   return { html: md.renderer.render(tokens, md.options, env), headings };
 }
 
-export const renderMarkdown = (content) => md.render(content || '');
+export const renderMarkdown = (content) => md.render(normalizeCjkEmphasis(content));
 
 export function readingStats(content) {
   const plain = String(content || '')

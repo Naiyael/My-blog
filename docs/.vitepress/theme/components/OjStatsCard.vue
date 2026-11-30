@@ -129,7 +129,6 @@ const luoguHeatmap = computed(() => {
 <section class="oj-stats-card" aria-label="ACMer 实时 OJ 看板">
   <header class="oj-stats-head">
     <div class="oj-stats-title">
-      <span class="oj-live-dot" :class="{ delayed: syncDelayed }" aria-hidden="true"></span>
       <h2>OJ 战绩</h2>
     </div>
     <span class="oj-total-pill" :title="`Codeforces ${cf.solved} + 洛谷 ${luogu.solved}`">{{ totalSolved }} AC</span>
@@ -194,8 +193,7 @@ const luoguHeatmap = computed(() => {
         </div>
       </a>
       <a href="/codeforces.html" class="oj-panel-more">
-        <span>CF 题库</span>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg>
+        <span>查看 CF 题库</span>
       </a>
     </div>
 
@@ -238,8 +236,7 @@ const luoguHeatmap = computed(() => {
       </div>
 
       <a href="/luogu.html" class="oj-panel-more">
-        <span>洛谷题库</span>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg>
+        <span>查看洛谷题库</span>
       </a>
     </div>
   </div>
