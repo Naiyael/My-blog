@@ -8,11 +8,14 @@ const QUICK_PAGES = [
   { id: 'quick-cf', title: 'Codeforces · qiushan233', excerpt: 'Rating 变化曲线、比赛记录与通过题目检索', href: '/codeforces.html', badge: 'OJ', keywords: 'codeforces cf qiushan233 rating 比赛 题目 算法' },
   { id: 'quick-luogu', title: '洛谷 · Naiyael', excerpt: '洛谷各难度通过题目与刷题统计', href: '/luogu.html', badge: 'OJ', keywords: 'luogu 洛谷 刷题 题库 ac' },
   { id: 'quick-categories', title: '文章分类', excerpt: '按文章、题解、日常等分类浏览内容', href: '/categories.html', badge: '索引', keywords: '分类 categories 目录' },
-  { id: 'quick-tags', title: '热门标签', excerpt: '按标签云查看图论、动态规划等专题', href: '/tags.html', badge: '索引', keywords: '标签 tags 云' },
+  { id: 'quick-tags', title: '热门标签', excerpt: '按标签查看图论、动态规划等专题', href: '/tags.html', badge: '索引', keywords: '标签 tags 云' },
   { id: 'quick-about', title: '关于我', excerpt: 'Naiyael 的个人介绍与常用链接', href: '/about.html', badge: '页面', keywords: '关于 about naiyael 介绍 acmer' },
 ];
 
 const router = useRouter();
+const wrapRef = ref(null);
+const inputRef = ref(null);
+const listRef = ref(null);
 const isOpen = ref(false);
 const query = ref('');
 const loading = ref(false);
@@ -22,13 +25,10 @@ const totalMatches = ref(0);
 const recentPosts = ref([]);
 const activeIndex = ref(0);
 const isMac = ref(false);
-const inputRef = ref(null);
-const listRef = ref(null);
 
 let debounceTimer = null;
 let activeController = null;
 let recentLoaded = false;
-let previousFocus = null;
 
 const postLink = (post) => (post.pageKey ? `/${post.pageKey}.html` : `/post.html?id=${post.id}`);
 
@@ -93,7 +93,7 @@ async function ensureRecent() {
     recentPosts.value = Array.isArray(data.posts) ? data.posts : [];
     recentLoaded = true;
   } catch {
-    // Keep static quick links available even if network is offline.
+    // Keep static quick links available even if offline.
   }
 }
 
@@ -141,7 +141,7 @@ watch(query, (val) => {
     return;
   }
   loading.value = true;
-  debounceTimer = setTimeout(() => runSearch(val), 160);
+  debounceTimer = setTimeout(() => runSearch(val), 150);
 });
 
 watch(displayItems, (items) => {
@@ -149,15 +149,20 @@ watch(displayItems, (items) => {
 });
 
 function open() {
-  if (isOpen.value) return;
-  previousFocus = document.activeElement;
+  if (isOpen.value) {
+    nextTick(() => inputRef.value?.focus());
+    return;
+  }
   isOpen.value = true;
   activeIndex.value = 0;
   document.documentElement.classList.add('site-search-open');
+  document.documentElement.classList.remove('folio-nav-hidden');
   ensureRecent();
   nextTick(() => {
-    inputRef.value?.focus();
-    inputRef.value?.select();
+    setTimeout(() => {
+      inputRef.value?.focus();
+      if (query.value) inputRef.value?.select();
+    }, 60);
   });
 }
 
@@ -167,14 +172,17 @@ function close() {
   clearTimeout(debounceTimer);
   activeController?.abort();
   document.documentElement.classList.remove('site-search-open');
-  if (previousFocus && typeof previousFocus.focus === 'function') {
-    nextTick(() => previousFocus?.focus());
-  }
+  inputRef.value?.blur();
 }
 
 function toggle() {
   if (isOpen.value) close();
   else open();
+}
+
+function onIconClick() {
+  if (!isOpen.value) open();
+  else inputRef.value?.focus();
 }
 
 function go(item) {
@@ -191,11 +199,15 @@ function scrollActiveIntoView() {
   });
 }
 
-function onModalKeydown(e) {
+function onKeydown(e) {
   const len = displayItems.value.length;
   if (e.key === 'Escape') {
     e.preventDefault();
-    close();
+    if (query.value) {
+      query.value = '';
+    } else {
+      close();
+    }
     return;
   }
   if (!len) return;
@@ -235,9 +247,16 @@ function onGlobalKeydown(e) {
   }
 }
 
+function onOutsideClick(e) {
+  if (isOpen.value && wrapRef.value && !wrapRef.value.contains(e.target)) {
+    close();
+  }
+}
+
 onMounted(() => {
   isMac.value = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
   window.addEventListener('keydown', onGlobalKeydown);
+  document.addEventListener('mousedown', onOutsideClick);
 });
 
 onUnmounted(() => {
@@ -245,142 +264,118 @@ onUnmounted(() => {
   activeController?.abort();
   document.documentElement.classList.remove('site-search-open');
   window.removeEventListener('keydown', onGlobalKeydown);
+  document.removeEventListener('mousedown', onOutsideClick);
 });
 </script>
 
 <template>
-<div class="site-search-wrap">
-  <button
-    type="button"
-    class="site-search-trigger"
-    @click="open"
-    aria-label="搜索全站文章与页面"
-    aria-haspopup="dialog"
-    :aria-expanded="isOpen"
-  >
-    <svg class="site-search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="7.25" cy="7.25" r="4.75"/>
-      <path d="m13.5 13.5-2.8-2.8"/>
-    </svg>
-    <span class="site-search-placeholder">搜索文章…</span>
-    <kbd class="site-search-kbd" aria-hidden="true">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
-  </button>
-
-  <Teleport to="body">
-    <div
-      v-if="isOpen"
-      class="site-search-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="全站搜索"
-      @click.self="close"
-      @keydown="onModalKeydown"
+<div ref="wrapRef" class="site-search-wrap" :class="{ 'is-open': isOpen }" @keydown="onKeydown">
+  <div class="site-search-shell">
+    <button
+      type="button"
+      class="site-search-icon-btn"
+      @click="onIconClick"
+      :aria-label="isOpen ? '聚焦搜索框' : '展开搜索'"
+      :aria-expanded="isOpen"
+      aria-controls="site-search-panel"
+      :title="`搜索文章与页面 (${isMac ? '⌘K' : 'Ctrl+K'})`"
     >
-      <div class="site-search-modal">
-        <div class="site-search-bar">
-          <svg v-if="!loading" class="site-search-bar-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="7.25" cy="7.25" r="4.75"/>
-            <path d="m13.5 13.5-2.8-2.8"/>
-          </svg>
-          <span v-else class="site-search-spinner" aria-hidden="true"></span>
-          <input
-            ref="inputRef"
-            v-model="query"
-            type="search"
-            class="site-search-input"
-            placeholder="搜索文章标题、正文、标签或页面…"
-            aria-label="搜索关键词"
-            autocomplete="off"
-            spellcheck="false"
-          >
-          <button
-            v-if="query"
-            type="button"
-            class="site-search-clear"
-            @click="query = ''; inputRef?.focus()"
-            aria-label="清除搜索词"
-          >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
-          </button>
-          <button type="button" class="site-search-esc" @click="close" aria-label="关闭搜索">ESC</button>
-        </div>
+      <span v-if="isOpen && loading" class="site-search-spinner" aria-hidden="true"></span>
+      <svg v-else class="site-search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="7.25" cy="7.25" r="4.75"/>
+        <path d="m13.5 13.5-2.8-2.8"/>
+      </svg>
+    </button>
 
-        <div ref="listRef" class="site-search-body">
-          <p v-if="error" class="site-search-state is-error" role="alert">{{ error }}</p>
-          <div v-else-if="loading && trimmedQuery && !displayItems.length" class="site-search-skeletons" role="status" aria-label="正在搜索">
-            <div class="site-search-skeleton-row" v-for="n in 3" :key="n">
-              <span class="skeleton-bar" style="width: 48%; height: 15px;"></span>
-              <span class="skeleton-bar" style="width: 82%; height: 12px; margin-top: 8px;"></span>
-            </div>
-          </div>
-          <div v-else-if="!displayItems.length && trimmedQuery" class="site-search-empty">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"/>
-              <path d="m20 20-3.5-3.5M8.5 11h5"/>
-            </svg>
-            <p>没有找到与「<strong>{{ trimmedQuery }}</strong>」相关的内容</p>
-            <span>试试搜索算法名称（如 最小生成树、图论、DP）或标签关键词</span>
-          </div>
-          <ul v-else class="site-search-list" role="listbox" aria-label="搜索结果">
-            <template v-for="(item, idx) in displayItems" :key="item.id">
-              <li v-if="hasRecentSection && idx === 0" class="site-search-group" role="presentation">最近更新</li>
-              <li v-if="hasRecentSection && idx === recentCount" class="site-search-group" role="presentation">快速直达</li>
-              <li v-if="!hasRecentSection && !trimmedQuery && idx === 0" class="site-search-group" role="presentation">快速直达</li>
-              <li v-if="trimmedQuery && idx === 0" class="site-search-group" role="presentation">匹配结果</li>
-              <li role="option" :aria-selected="activeIndex === idx">
-                <a
-                  :href="item.href"
-                  class="site-search-item"
-                  :class="{ 'is-active': activeIndex === idx }"
-                  :data-search-active="activeIndex === idx ? 'true' : undefined"
-                  @mouseenter="activeIndex = idx"
-                  @click.prevent="go(item)"
-                >
-                  <div class="site-search-item-main">
-                    <div class="site-search-item-top">
-                      <span class="site-search-badge" :class="{ 'is-quick': !item.isPost }">{{ item.badge }}</span>
-                      <span v-if="item.pinned" class="post-pin-badge">置顶</span>
-                      <strong class="site-search-item-title">
-                        <template v-for="(part, pi) in highlightParts(item.title, trimmedQuery)" :key="pi">
-                          <mark v-if="part.match">{{ part.text }}</mark>
-                          <template v-else>{{ part.text }}</template>
-                        </template>
-                      </strong>
-                    </div>
-                    <p v-if="item.excerpt" class="site-search-item-excerpt">
-                      <template v-for="(part, pi) in highlightParts(item.excerpt, trimmedQuery)" :key="pi">
-                        <mark v-if="part.match">{{ part.text }}</mark>
-                        <template v-else>{{ part.text }}</template>
-                      </template>
-                    </p>
-                    <div v-if="(item.tags && item.tags.length) || item.date" class="site-search-item-meta">
-                      <span v-for="t in item.tags" :key="t" class="site-search-tag">#{{ t }}</span>
-                      <time v-if="item.date">{{ item.date }}</time>
-                    </div>
-                  </div>
-                  <svg class="site-search-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3.5 8h9M8.5 4l4 4-4 4"/>
-                  </svg>
-                </a>
-              </li>
-            </template>
-          </ul>
-        </div>
+    <input
+      ref="inputRef"
+      v-model="query"
+      type="search"
+      class="site-search-input"
+      placeholder="搜索文章、标签或页面…"
+      aria-label="搜索关键词"
+      :tabindex="isOpen ? 0 : -1"
+      autocomplete="off"
+      spellcheck="false"
+    />
 
-        <footer class="site-search-foot">
-          <div class="site-search-hints">
-            <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
-            <span><kbd>↵</kbd> 打开</span>
-            <span><kbd>ESC</kbd> 关闭</span>
-          </div>
-          <span class="site-search-count" aria-live="polite">
-            <template v-if="trimmedQuery && !loading">共 {{ Math.max(totalMatches, displayItems.length) }} 项</template>
-            <template v-else-if="trimmedQuery && loading">检索中…</template>
-            <template v-else>动态全文检索</template>
-          </span>
-        </footer>
+    <button
+      v-if="isOpen && query"
+      type="button"
+      class="site-search-clear"
+      @click="query = ''; inputRef?.focus()"
+      aria-label="清除关键词"
+      title="清除"
+    >
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+    </button>
+
+    <button
+      v-if="isOpen"
+      type="button"
+      class="site-search-esc"
+      @click="close"
+      aria-label="收起搜索"
+      title="收起 (ESC)"
+    >ESC</button>
+  </div>
+
+  <div
+    v-if="isOpen"
+    id="site-search-panel"
+    class="site-search-dropdown"
+    role="region"
+    aria-label="搜索结果"
+  >
+    <div ref="listRef" class="site-search-body">
+      <p v-if="error" class="site-search-state is-error" role="alert">{{ error }}</p>
+      <div v-else-if="loading && trimmedQuery && !displayItems.length" class="site-search-skeletons" role="status" aria-label="正在搜索">
+        <div class="site-search-skeleton-row" v-for="n in 3" :key="n">
+          <span class="skeleton-bar" style="width: 48%; height: 14px;"></span>
+          <span class="skeleton-bar" style="width: 82%; height: 11px; margin-top: 7px;"></span>
+        </div>
       </div>
+      <div v-else-if="!displayItems.length && trimmedQuery" class="site-search-empty">
+        <p>没有找到与「<strong>{{ trimmedQuery }}</strong>」相关的内容</p>
+        <span>试试搜索 Tarjan、最小生成树、Cloudflare 或洛谷</span>
+      </div>
+      <ul v-else class="site-search-list" role="listbox" aria-label="搜索结果列表">
+        <template v-for="(item, idx) in displayItems" :key="item.id">
+          <li v-if="hasRecentSection && idx === 0" class="site-search-group" role="presentation">最近更新</li>
+          <li v-if="hasRecentSection && idx === recentCount" class="site-search-group" role="presentation">快速直达</li>
+          <li v-if="!hasRecentSection && !trimmedQuery && idx === 0" class="site-search-group" role="presentation">快速直达</li>
+          <li v-if="trimmedQuery && idx === 0" class="site-search-group" role="presentation">匹配结果 · {{ Math.max(totalMatches, displayItems.length) }}</li>
+          <li role="option" :aria-selected="activeIndex === idx">
+            <a
+              :href="item.href"
+              class="site-search-item"
+              :class="{ 'is-active': activeIndex === idx }"
+              :data-search-active="activeIndex === idx ? 'true' : undefined"
+              @mouseenter="activeIndex = idx"
+              @click.prevent="go(item)"
+            >
+              <div class="site-search-item-main">
+                <div class="site-search-item-top">
+                  <strong class="site-search-item-title">
+                    <template v-for="(part, pi) in highlightParts(item.title, trimmedQuery)" :key="pi">
+                      <mark v-if="part.match">{{ part.text }}</mark>
+                      <template v-else>{{ part.text }}</template>
+                    </template>
+                  </strong>
+                  <span class="site-search-badge" :class="{ 'is-quick': !item.isPost }">{{ item.badge }}</span>
+                </div>
+                <p v-if="item.excerpt" class="site-search-item-excerpt">
+                  <template v-for="(part, pi) in highlightParts(item.excerpt, trimmedQuery)" :key="pi">
+                    <mark v-if="part.match">{{ part.text }}</mark>
+                    <template v-else>{{ part.text }}</template>
+                  </template>
+                </p>
+              </div>
+            </a>
+          </li>
+        </template>
+      </ul>
     </div>
-  </Teleport>
+  </div>
 </div>
 </template>
