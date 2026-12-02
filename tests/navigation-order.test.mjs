@@ -1,21 +1,21 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {reorderNavigation} from '../src/navigation-order.js';
-import {normalizeNavigation,DEFAULT_NAVIGATION} from '../src/site-model.js';
-test('navigation drag preserves links, visibility and whole dropdown groups',()=>{
-  const input=structuredClone(DEFAULT_NAVIGATION);input[3].hidden=true;
-  const original=JSON.stringify(input),result=reorderNavigation(input,'algorithms','home');
-  assert.deepEqual(result.map(item=>item.id),['algorithms','home','journal','daily','about','external-cf']);
-  assert.deepEqual(result[0].children,input[2].children);assert.equal(result[3].hidden,true);
-  assert.equal(JSON.stringify(input),original);assert.doesNotThrow(()=>normalizeNavigation(result));
+import {normalizeTechStack,DEFAULT_TECH_STACK} from '../src/site-model.js';
+test('stack card drag preserves fields, visibility and immutability',()=>{
+  const input=structuredClone(DEFAULT_TECH_STACK);input[3].hidden=true;
+  const original=JSON.stringify(input),result=reorderNavigation(input,'linux','cpp');
+  assert.deepEqual(result.map(item=>item.id),['linux','cpp','python','git','vscode','cloudflare']);
+  assert.equal(result[0].hidden,true);
+  assert.equal(JSON.stringify(input),original);assert.doesNotThrow(()=>normalizeTechStack(result));
 });
-test('submenu drag moves before or after peers without mutating its saved parent',()=>{
-  const group=structuredClone(DEFAULT_NAVIGATION[2]),result=reorderNavigation(group.children,'cf','luogu','after');
-  assert.deepEqual(result.map(item=>item.id),['luogu','cf']);assert.deepEqual(group.children.map(item=>item.id),['cf','luogu']);
-  assert.doesNotThrow(()=>normalizeNavigation([{...group,children:result}]));
+test('drag reorder moves items after target without mutating the source array',()=>{
+  const items=structuredClone(DEFAULT_TECH_STACK).slice(0,3),result=reorderNavigation(items,'cpp','git','after');
+  assert.deepEqual(result.map(item=>item.id),['python','git','cpp']);assert.deepEqual(items.map(item=>item.id),['cpp','python','git']);
+  assert.doesNotThrow(()=>normalizeTechStack(result));
 });
-test('navigation drag handles self drop and rejects missing IDs or invalid positions',()=>{
-  assert.deepEqual(reorderNavigation(DEFAULT_NAVIGATION,'home','home'),DEFAULT_NAVIGATION);
-  assert.throws(()=>reorderNavigation(DEFAULT_NAVIGATION,'missing','home'),/已变化/);
-  assert.throws(()=>reorderNavigation(DEFAULT_NAVIGATION,'home','missing'),/已变化/);
-  assert.throws(()=>reorderNavigation(DEFAULT_NAVIGATION,'home','about','invalid'),/位置不正确/);
+test('drag reorder handles self drop and rejects missing IDs or invalid positions',()=>{
+  assert.deepEqual(reorderNavigation(DEFAULT_TECH_STACK,'cpp','cpp'),DEFAULT_TECH_STACK);
+  assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'missing','cpp'),/已变化/);
+  assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'cpp','missing'),/已变化/);
+  assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'cpp','git','invalid'),/位置不正确/);
 });

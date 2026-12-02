@@ -304,7 +304,7 @@ onUnmounted(() => {
   <header class="cms-nav-library-heading">
     <div>
       <h2>常用栈 <small>{{ items.length }} 项</small></h2>
-      <p>管理首页左侧栏展示的语言与工具徽章，拖动卡片调整顺序 · 松手自动保存。</p>
+      <p>管理首页右侧栏展示的语言与工具，拖动卡片调整顺序，松手自动保存。</p>
     </div>
     <div class="cms-stack-head-actions">
       <button @click="resetDefault" :disabled="busy">恢复默认</button>
@@ -388,9 +388,7 @@ onUnmounted(() => {
           <span class="cms-nav-card-url">{{ item.note || '未填写备注说明' }}</span>
           <span class="cms-card-bottom">
             <span class="cms-nav-card-sub">{{ item.link ? '已配置跳转链接' : '' }}</span>
-            <span class="cms-card-edit-hint" aria-hidden="true">
-              编辑<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg>
-            </span>
+            <span class="cms-card-edit-hint" aria-hidden="true">编辑</span>
           </span>
         </button>
 
@@ -423,14 +421,13 @@ onUnmounted(() => {
     <div class="cms-nav-edit-body">
       <header class="cms-dialog-heading">
         <div>
-          <span class="cms-eyebrow">TECH STACK</span>
           <h2 id="stack-edit-title">{{ isNew ? '添加常用栈' : '编辑常用栈' }}</h2>
         </div>
         <button class="cms-dialog-close" @click="close()" :disabled="busy" aria-label="关闭常用栈编辑">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
         </button>
       </header>
-      <p class="cms-nav-editor-note">设置名称、图标与展示样式，保存后首页左侧栏实时生效。</p>
+      <p class="cms-nav-editor-note">设置名称、图标与展示样式，保存后首页右侧栏实时生效。</p>
       <p v-if="error" class="cms-error cms-notification" role="alert">{{ error }}</p>
 
       <div v-if="removing" class="cms-confirm" role="alertdialog" aria-labelledby="stack-remove-title">

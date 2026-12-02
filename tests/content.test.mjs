@@ -350,7 +350,8 @@ test('post order persists independently, pins precede custom rank across pages a
     assert.equal(first.posts.length, 12);
     assert.ok(!JSON.stringify(first).includes(secret.id));
     const second = await (await routeAPI(req('/api/posts?page=2', 'GET', undefined, false), env)).json();
-    assert.equal(new Set([...first.posts, ...second.posts].map((p) => p.id)).size, 17);
+    assert.equal(new Set([...first.posts, ...second.posts].map((p) => p.id)).size, 14);
+    assert.ok([...first.posts, ...second.posts].every((p) => !p.pageKey));
     const filtered = await (await routeAPI(req('/api/posts?category=solution&tag=' + encodeURIComponent('图论'), 'GET', undefined, false), env)).json();
     assert.equal(filtered.posts[0].id, created[0].id);
     assert.equal(filtered.posts[1].id, created[13].id);
@@ -393,7 +394,7 @@ test('draft privacy, publication, conflict detection and reversible archive', as
     const created = await routeAPI(req('/api/admin/posts', 'POST', draft, true, 'https://site.test', env), env);
     assert.equal(created.status, 201);
     const p = (await created.json()).post;
-    assert.equal((await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).total, 3);
+    assert.equal((await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).total, 0);
     assert.equal((await routeAPI(req('/api/posts/' + p.id, 'GET', undefined, false), env)).status, 404);
     const published = await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, status: 'published' }, true, 'https://site.test', env), env);
     assert.equal(published.status, 200);
@@ -496,7 +497,12 @@ test('existing pages can be edited, trashed, restored and permanently removed wi
     assert.equal((await routeAPI(req('/api/admin/posts/' + id, 'GET', undefined, true, 'https://site.test', env), env)).status, 404);
     assert.equal((await routeAPI(req('/api/admin/posts/' + id, 'PUT', { ...original, version: t.version + 1 }, true, 'https://site.test', env), env)).status, 404);
     assert.equal((await routeAPI(req('/api/pages/about', 'GET', undefined, false), env)).status, 404);
-    assert.equal((await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).total, 2);
+    assert.equal((await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).total, 0);
+    const scopedPages = await (await routeAPI(req('/api/admin/posts?scope=pages&status=all', 'GET', undefined, true, 'https://site.test', env), env)).json();
+    assert.equal(scopedPages.total, 2);
+    assert.ok(scopedPages.posts.every((x) => !!x.pageKey));
+    const scopedPosts = await (await routeAPI(req('/api/admin/posts?scope=posts', 'GET', undefined, true, 'https://site.test', env), env)).json();
+    assert.equal(scopedPosts.total, 0);
     const exported = await (await routeAPI(req('/api/admin/export', 'GET', undefined, true, 'https://site.test', env), env)).json();
     assert.ok(!exported.posts.some((p) => p.id === id));
   } finally {
@@ -538,37 +544,37 @@ test('ordinary post deletion, search, filters, counts and private content backup
   }
 });
 
-test('public taxonomy counts only published content and follows edits, trash and restore', async () => {
+test('public taxonomy counts only published posts excluding built-in pages and follows edits, trash and restore', async () => {
   const env = await fixture();
   try {
     const stats = async () => await (await routeAPI(req('/api/content-stats', 'GET', undefined, false), env)).json();
     const initial = await stats();
-    assert.equal(initial.total, 3);
-    assert.deepEqual(initial.categories, [{ key: 'article', count: 3 }]);
-    assert.equal(initial.tags.find((t) => t.name === '图论').count, 1);
+    assert.equal(initial.total, 0);
+    assert.deepEqual(initial.categories, []);
+    assert.deepEqual(initial.tags, []);
     const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, tags: ['私密草稿标签'] }, true, 'https://site.test', env), env)).json()).post;
-    assert.equal((await stats()).total, 3);
+    assert.equal((await stats()).total, 0);
     assert.ok(!(await stats()).tags.some((t) => t.name === '私密草稿标签'));
     const published = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, status: 'published', tags: ['图论', '图论', '最短路'] }, true, 'https://site.test', env), env)).json()).post;
     const after = await stats();
-    assert.equal(after.total, 4);
+    assert.equal(after.total, 1);
     assert.equal(after.categories.find((c) => c.key === 'solution').count, 1);
-    assert.equal(after.tags.find((t) => t.name === '图论').count, 2);
+    assert.equal(after.tags.find((t) => t.name === '图论').count, 1);
     assert.equal(after.tags.find((t) => t.name === '最短路').count, 1);
     const tagged = await (await routeAPI(req('/api/posts?tag=' + encodeURIComponent('图论'), 'GET', undefined, false), env)).json();
-    assert.equal(tagged.total, 2);
+    assert.equal(tagged.total, 1);
     const filtered = await (await routeAPI(req('/api/posts?category=solution&tag=' + encodeURIComponent('图论'), 'GET', undefined, false), env)).json();
     assert.equal(filtered.total, 1);
     assert.equal(filtered.posts[0].id, p.id);
     assert.equal((await (await routeAPI(req('/api/posts?tag=' + encodeURIComponent('图'), 'GET', undefined, false), env)).json()).total, 0);
     assert.equal((await (await routeAPI(req('/api/posts?tag=' + encodeURIComponent("' OR 1=1 --"), 'GET', undefined, false), env)).json()).total, 0);
     const trashed = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: published.version }, true, 'https://site.test', env), env)).json()).post;
-    assert.equal((await stats()).total, 3);
+    assert.equal((await stats()).total, 0);
     assert.ok(!(await stats()).tags.some((t) => t.name === '最短路'));
     const restored = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'restore', version: trashed.version }, true, 'https://site.test', env), env)).json()).post;
-    assert.equal((await stats()).total, 4);
+    assert.equal((await stats()).total, 1);
     await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...restored, status: 'archived' }, true, 'https://site.test', env), env);
-    assert.equal((await stats()).total, 3);
+    assert.equal((await stats()).total, 0);
   } finally {
     env.DB.close();
   }
@@ -599,62 +605,27 @@ test('custom categories accept free text, retain legacy labels and work in filte
     const updated = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, category: '比赛复盘' }, true, 'https://site.test', env), env)).json()).post;
     assert.equal(updated.category, '比赛复盘');
     assert.equal((await (await routeAPI(req('/api/posts?category=' + encodeURIComponent('C++ / STL'), 'GET', undefined, false), env)).json()).total, 0);
+    const article = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, category: '文章', status: 'published' }, true, 'https://site.test', env), env)).json()).post;
+    assert.equal(article.category, 'article');
     const labels = await (await routeAPI(req('/api/posts?category=' + encodeURIComponent('文章'), 'GET', undefined, false), env)).json();
-    assert.equal(labels.total, 3);
+    assert.equal(labels.total, 1);
+    assert.equal(labels.posts[0].id, article.id);
   } finally {
     env.DB.close();
   }
 });
 
-test('managed navigation validates links, enforces owner access, filters hidden items and detects conflicts', async () => {
+test('retired navigation endpoints return 404 and backup export stays clean', async () => {
   const env = await fixture();
   try {
-    const initial = await (await routeAPI(req('/api/admin/navigation', 'GET', undefined, true, 'https://site.test', env), env)).json();
-    assert.equal(initial.version, 0);
-    assert.equal(initial.navigation.length, 6);
-    const nav = [
-      { id: 'home', text: '我的首页', link: '/', hidden: false, newTab: false },
-      {
-        id: 'group',
-        text: '学习记录',
-        hidden: false,
-        children: [
-          { id: 'shown', text: '算法笔记', link: '/journal.html?category=' + encodeURIComponent('算法笔记'), hidden: false, newTab: false },
-          { id: 'secret', text: '未开放页面', link: '/private.html', hidden: true, newTab: false },
-        ],
-      },
-      { id: 'hidden', text: '隐藏入口', link: '/hidden.html', hidden: true, newTab: false },
-      { id: 'external', text: 'Codeforces', link: 'https://codeforces.com/profile/qiushan233', hidden: false, newTab: true },
-    ];
-    const put = (navigation, version = 0, auth = true, origin = 'https://site.test') =>
-      routeAPI(req('/api/admin/navigation', 'PUT', { navigation, version }, auth, origin, env), env);
+    assert.equal((await routeAPI(req('/api/site-settings', 'GET', undefined, false), env)).status, 404);
+    assert.equal((await routeAPI(req('/api/admin/navigation', 'GET', undefined, true, 'https://site.test', env), env)).status, 404);
     assert.equal((await routeAPI(req('/api/admin/navigation', 'GET', undefined, false), env)).status, 403);
-    assert.equal((await put(nav, 0, false)).status, 403);
-    assert.equal((await put(nav, 0, true, 'https://other.test')).status, 403);
-    for (const link of ['javascript:alert(1)', 'data:text/html,x', '//evil.test', '/\\evil.test', 'https://user:password@site.test', ' https://site.test']) {
-      assert.equal((await put([{ id: 'bad', text: '坏链接', link }])).status, 400);
-    }
-    assert.equal((await put([{ id: 'dup', text: 'A', link: '/' }, { id: 'dup', text: 'B', link: '/' }])).status, 400);
-    assert.equal((await put([{ id: 'empty', text: '空菜单', children: [] }])).status, 400);
-    const saved = await put(nav);
-    assert.equal(saved.status, 200);
-    const settings = await saved.json();
-    assert.equal(settings.version, 1);
-    assert.deepEqual(settings.navigation, nav);
-    const publicNav = await (await routeAPI(req('/api/site-settings', 'GET', undefined, false), env)).json();
-    assert.equal(publicNav.navigation.length, 3);
-    assert.equal(publicNav.navigation[1].children.length, 1);
-    assert.ok(!JSON.stringify(publicNav).includes('隐藏入口'));
-    assert.ok(!JSON.stringify(publicNav).includes('未开放页面'));
-    assert.equal((await put(nav)).status, 409);
-    const changed = structuredClone(nav);
-    changed[0].text = '主页';
-    assert.equal((await put(changed, 1)).status, 200);
-    assert.equal((await put(nav, 1)).status, 409);
-    assert.equal((await (await routeAPI(req('/api/site-settings', 'GET', undefined, false), env)).json()).navigation[0].text, '主页');
     const backup = await (await routeAPI(req('/api/admin/export', 'GET', undefined, true, 'https://site.test', env), env)).json();
-    assert.equal(backup.siteSettings.navigation[0].text, '主页');
     assert.equal(backup.version, 2);
+    assert.ok(Array.isArray(backup.posts));
+    assert.ok(Array.isArray(backup.techStack?.techStack));
+    assert.equal(backup.siteSettings, undefined);
   } finally {
     env.DB.close();
   }

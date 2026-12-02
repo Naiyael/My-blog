@@ -1,7 +1,6 @@
-import {canonicalCategory,categoryLabel,DEFAULT_NAVIGATION,DEFAULT_TECH_STACK,normalizeNavigation,normalizeTechStack,validImageUrl,visibleNavigation,visibleTechStack} from '../src/site-model.js';
+import {canonicalCategory,categoryLabel,DEFAULT_TECH_STACK,normalizeTechStack,validImageUrl,visibleTechStack} from '../src/site-model.js';
 import {authenticateAdmin,authStatus,clearLoginFailures,createSessionToken,hasAccessAuth,hasPasswordAuth,isLoginRateLimited,recordLoginFailure,sessionCookieHeader,verifyAdminPassword} from './auth.mjs';
 export const json=(body,status=200,extraHeaders={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extraHeaders}});
-async function readNavigation(db){const row=await db.prepare("SELECT value,version,updated_at FROM site_settings WHERE id='navigation'").first();return row?{navigation:JSON.parse(row.value),version:row.version,updatedAt:row.updated_at}:{navigation:structuredClone(DEFAULT_NAVIGATION),version:0,updatedAt:null};}
 async function readTechStack(db){const row=await db.prepare("SELECT value,version,updated_at FROM site_settings WHERE id='tech-stack'").first();return row?{techStack:JSON.parse(row.value),version:row.version,updatedAt:row.updated_at}:{techStack:structuredClone(DEFAULT_TECH_STACK),version:0,updatedAt:null};}
 async function readPostOrder(db){const row=await db.prepare("SELECT value,version FROM site_settings WHERE id='post-order'").first();return row?{...JSON.parse(row.value),version:row.version}:{orderedIds:[],pinnedIds:[],version:0};}
 async function orderLibrary(db){
@@ -103,19 +102,6 @@ export async function routeAPI(request,env,options={}){
     if(!result.meta?.changes)return json({error:'顺序已在其他窗口修改，请重新加载后再保存'},409);
     return json(await orderLibrary(db));
   }
-  if((path==='/api/site-settings'||path==='/api/admin/navigation')&&method==='GET'){
-    const data=await readNavigation(db);return json(admin?data:{...data,navigation:visibleNavigation(data.navigation)});
-  }
-  if(path==='/api/admin/navigation'&&method==='PUT'){
-    if(Number(request.headers.get('content-length')||0)>64000)return json({error:'导航配置过大'},413);
-    let input;try{input=await request.json();}catch{return json({error:'请求格式不正确'},400);}
-    if(!Number.isInteger(input?.version)||input.version<0)return json({error:'请重新加载导航配置'},400);
-    let navigation;try{navigation=normalizeNavigation(input.navigation);}catch(e){return json({error:e.message},400);}
-    const value=JSON.stringify(navigation),now=new Date().toISOString();
-    const result=input.version===0?await db.prepare("INSERT OR IGNORE INTO site_settings(id,value,version,updated_at) VALUES('navigation',?,1,?)").bind(value,now).run():await db.prepare("UPDATE site_settings SET value=?,version=version+1,updated_at=? WHERE id='navigation' AND version=?").bind(value,now,input.version).run();
-    if(!result.meta?.changes)return json({error:'导航已在其他窗口修改，请重新加载后再保存'},409);
-    return json(await readNavigation(db));
-  }
   if((path==='/api/tech-stack'||path==='/api/admin/tech-stack')&&method==='GET'){
     const data=await readTechStack(db);return json(admin?data:{...data,techStack:visibleTechStack(data.techStack)});
   }
@@ -130,19 +116,19 @@ export async function routeAPI(request,env,options={}){
     return json(await readTechStack(db));
   }
   if(path==='/api/admin/categories'&&method==='GET'){
-    const rows=await db.prepare(contentCTE+"SELECT category AS key,COUNT(*) AS count FROM content_posts WHERE status NOT IN ('trash','deleted') GROUP BY category ORDER BY count DESC,category").all();
+    const rows=await db.prepare(contentCTE+"SELECT category AS key,COUNT(*) AS count FROM content_posts WHERE status NOT IN ('trash','deleted') AND page_key IS NULL GROUP BY category ORDER BY count DESC,category").all();
     return json({categories:rows.results.map(item=>({...item,label:categoryLabel(item.key)}))});
   }
   if(path==='/api/content-stats'&&method==='GET'){
     const [categories,tags]=await Promise.all([
-      db.prepare(contentCTE+"SELECT category AS key,COUNT(*) AS count FROM content_posts WHERE status='published' GROUP BY category ORDER BY count DESC,category").all(),
-      db.prepare(contentCTE+"SELECT trim(t.value) AS name,COUNT(DISTINCT p.id) AS count FROM content_posts p,json_each(p.tags) t WHERE p.status='published' AND t.type='text' AND trim(t.value) != '' GROUP BY trim(t.value) ORDER BY count DESC,name").all(),
+      db.prepare(contentCTE+"SELECT category AS key,COUNT(*) AS count FROM content_posts WHERE status='published' AND page_key IS NULL GROUP BY category ORDER BY count DESC,category").all(),
+      db.prepare(contentCTE+"SELECT trim(t.value) AS name,COUNT(DISTINCT p.id) AS count FROM content_posts p,json_each(p.tags) t WHERE p.status='published' AND p.page_key IS NULL AND t.type='text' AND trim(t.value) != '' GROUP BY trim(t.value) ORDER BY count DESC,name").all(),
     ]);
     return json({total:categories.results.reduce((sum,c)=>sum+c.count,0),categories:categories.results,tags:tags.results});
   }
   if(path==='/api/admin/export'&&method==='GET'){
     const data=await db.prepare(contentCTE+`SELECT ${postFields},content FROM content_posts WHERE status != 'deleted' ORDER BY created_at,id`).all();
-    return json({format:'naiyael-content-backup',version:2,exportedAt:new Date().toISOString(),posts:data.results.map(decode),siteSettings:await readNavigation(db),techStack:await readTechStack(db),postOrder:await readPostOrder(db)});
+    return json({format:'naiyael-content-backup',version:2,exportedAt:new Date().toISOString(),posts:data.results.map(decode),techStack:await readTechStack(db),postOrder:await readPostOrder(db)});
   }
   if(path==='/api/admin/import'&&method==='POST'){
     if(Number(request.headers.get('content-length')||0)>2*1024*1024)return json({error:'备份文件过大（上限 2 MB）'},413);
@@ -191,11 +177,18 @@ export async function routeAPI(request,env,options={}){
   }
   if((path==='/api/posts'||path==='/api/admin/posts')&&method==='GET'){
     const category=url.searchParams.get('category');const requestedStatus=url.searchParams.get('status');
+    const scope=admin?url.searchParams.get('scope'):'';
     const page=Math.max(1,Math.min(10000,Number.parseInt(url.searchParams.get('page'))||1));
     const size=admin?30:12;const conditions=[],args=[];
-    if(!admin){conditions.push('status = ?');args.push('published');}
-    else if(['draft','published','archived','trash'].includes(requestedStatus)){conditions.push('status = ?');args.push(requestedStatus);}
-    else{conditions.push("status NOT IN ('trash','deleted')");}
+    let countScope='';
+    if(!admin){conditions.push('status = ?');args.push('published');conditions.push('page_key IS NULL');}
+    else{
+      if(scope==='posts'){conditions.push('page_key IS NULL');countScope=' AND page_key IS NULL';}
+      else if(scope==='pages'){conditions.push('page_key IS NOT NULL');countScope=' AND page_key IS NOT NULL';}
+      if(['draft','published','archived','trash'].includes(requestedStatus)){conditions.push('status = ?');args.push(requestedStatus);}
+      else if(scope==='pages'&&requestedStatus==='all'){conditions.push("status != 'deleted'");}
+      else{conditions.push("status NOT IN ('trash','deleted')");}
+    }
     if(category){conditions.push('category = ?');args.push(canonicalCategory(category).slice(0,100));}
     const tag=url.searchParams.get('tag');
     if(tag){conditions.push('EXISTS (SELECT 1 FROM json_each(content_posts.tags) t WHERE trim(t.value) = ?)');args.push(tag.trim().slice(0,100));}
@@ -205,7 +198,7 @@ export async function routeAPI(request,env,options={}){
     const placement=await readPostOrder(db);
     const sort='pinned DESC,sortOrder ASC,COALESCE(published_at,updated_at) DESC,id DESC';
     const placementFields="CASE WHEN EXISTS(SELECT 1 FROM json_each(?) WHERE value=content_posts.id) THEN 1 ELSE 0 END AS pinned,COALESCE((SELECT CAST(key AS INTEGER) FROM json_each(?) WHERE value=content_posts.id),2147483647) AS sortOrder";
-    const [rows,total,counts]=await Promise.all([db.prepare(contentCTE+`SELECT ${postFields},${placementFields} FROM content_posts${where} ORDER BY ${sort} LIMIT ? OFFSET ?`).bind(JSON.stringify(placement.pinnedIds),JSON.stringify(placement.orderedIds),...args,size,(page-1)*size).all(),db.prepare(contentCTE+`SELECT COUNT(*) AS total FROM content_posts${where}`).bind(...args).first(),admin?db.prepare(contentCTE+"SELECT status,COUNT(*) AS count FROM content_posts WHERE status != 'deleted' GROUP BY status").all():null]);
+    const [rows,total,counts]=await Promise.all([db.prepare(contentCTE+`SELECT ${postFields},${placementFields} FROM content_posts${where} ORDER BY ${sort} LIMIT ? OFFSET ?`).bind(JSON.stringify(placement.pinnedIds),JSON.stringify(placement.orderedIds),...args,size,(page-1)*size).all(),db.prepare(contentCTE+`SELECT COUNT(*) AS total FROM content_posts${where}`).bind(...args).first(),admin?db.prepare(contentCTE+`SELECT status,COUNT(*) AS count FROM content_posts WHERE status != 'deleted'${countScope} GROUP BY status`).all():null]);
     return json({posts:rows.results.map(p=>({...decode(p),pinned:!!p.pinned})),total:total.total,page,pageSize:size,...(admin?{counts:Object.fromEntries(counts.results.map(r=>[r.status,r.count]))}:{})});
   }
   const match=path.match(/^\/api\/(admin\/)?posts\/([a-f0-9-]{36})$/);
