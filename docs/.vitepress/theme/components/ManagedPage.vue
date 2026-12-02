@@ -173,7 +173,6 @@ onMounted(() => {
       </div>
 
       <h1 v-else>{{ post.title }}</h1>
-      <img v-if="post.cover" class="reading-cover" :src="post.cover" :alt="post.title">
     </template>
 
     <!-- Extra rich live showcase cards on About page -->

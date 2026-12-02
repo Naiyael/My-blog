@@ -1,4 +1,4 @@
-import {canonicalCategory,categoryLabel,DEFAULT_TECH_STACK,normalizeTechStack,validImageUrl,visibleTechStack} from '../src/site-model.js';
+import {canonicalCategory,categoryLabel,DEFAULT_TECH_STACK,normalizeTechStack,visibleTechStack} from '../src/site-model.js';
 import {authenticateAdmin,authStatus,clearLoginFailures,createSessionToken,hasAccessAuth,hasPasswordAuth,isLoginRateLimited,recordLoginFailure,sessionCookieHeader,verifyAdminPassword} from './auth.mjs';
 export const json=(body,status=200,extraHeaders={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extraHeaders}});
 async function readTechStack(db){const row=await db.prepare("SELECT value,version,updated_at FROM site_settings WHERE id='tech-stack'").first();return row?{techStack:JSON.parse(row.value),version:row.version,updatedAt:row.updated_at}:{techStack:structuredClone(DEFAULT_TECH_STACK),version:0,updatedAt:null};}
@@ -9,7 +9,7 @@ async function orderLibrary(db){
   const posts=rows.results.map(p=>({...decode(p),pinned:pins.has(p.id)})).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(rank.get(a.id)??1e9)-(rank.get(b.id)??1e9));
   return {...settings,orderedIds:settings.orderedIds.filter(id=>known.has(id)),pinnedIds:settings.pinnedIds.filter(id=>known.has(id)),posts};
 }
-const postFields='id,title,excerpt,category,status,tags,cover,created_at AS createdAt,updated_at AS updatedAt,published_at AS publishedAt,version,page_key AS pageKey,trashed_at AS trashedAt,previous_status AS previousStatus';
+const postFields='id,title,excerpt,category,status,tags,created_at AS createdAt,updated_at AS updatedAt,published_at AS publishedAt,version,page_key AS pageKey,trashed_at AS trashedAt,previous_status AS previousStatus';
 // Existing static entries remain available without a write on public requests.
 // The first owner edit materializes the entry; tombstones prevent resurrection.
 const initialPages=[
@@ -46,12 +46,11 @@ export function validatePost(input){
   if(typeof input.title!=='string'||!input.title.trim()||input.title.length>160)return '请填写不超过 160 字的标题';
   if(typeof input.content!=='string'||input.content.length>200000)return '正文过长或格式不正确';
   if(typeof input.category!=='string'||!canonicalCategory(input.category)||canonicalCategory(input.category).length>40||/[\u0000-\u001f\u007f]/u.test(input.category))return '请填写不超过 40 字的分类名称';
-  if(!['draft','published','archived'].includes(input.status))return '发布状态不正确';
+  if(input.status!=='published')return '发布状态不正确';
   if(input.pinned!==undefined&&typeof input.pinned!=='boolean')return '置顶设置不正确';
-  if(input.status==='published'&&!input.content.trim())return '发布前请填写正文';
+  if(!input.content.trim())return '发布前请填写正文';
   if(input.excerpt!=null&&(typeof input.excerpt!=='string'||input.excerpt.length>400))return '摘要不能超过 400 字';
   if(input.tags!=null&&(!Array.isArray(input.tags)||input.tags.length>10||input.tags.some(t=>typeof t!=='string'||t.length>30)))return '标签格式不正确';
-  if(input.cover&&!validImageUrl(input.cover))return '封面请填写有效的 https:// 图片链接，或站内 /images/ 路径';
   return null;
 }
 export function imageExtension(bytes,mime){
@@ -137,9 +136,8 @@ export async function routeAPI(request,env,options={}){
     const now=new Date().toISOString(),importedIds=[];let skipped=0;
     for(const item of input.posts){
       if(!item||typeof item.id!=='string'||!/^[a-f0-9-]{36}$/.test(item.id))return json({error:'备份中包含无效的文章编号'},400);
-      const status=item.status==='trash'?'trash':item.status;
-      const checkStatus=status==='trash'?'draft':status;
-      const invalid=validatePost({...item,status:checkStatus});if(invalid)return json({error:`文章《${item.title||item.id}》校验失败：${invalid}`},400);
+      const status=item.status==='trash'?'trash':'published';
+      const invalid=validatePost({...item,status:'published',content:status==='trash'?(item.content||' '):item.content});if(invalid)return json({error:`文章《${item.title||item.id}》校验失败：${invalid}`},400);
       const category=canonicalCategory(item.category);
       const tags=JSON.stringify([...new Set(item.tags??[])]);
       const excerpt=item.excerpt||item.content.replace(/[#*`>\[\]()!]/g,'').replace(/\s+/g,' ').trim().slice(0,130);
@@ -149,8 +147,8 @@ export async function routeAPI(request,env,options={}){
       const version=Number.isInteger(item.version)&&item.version>=1?item.version:1;
       const pageKey=typeof item.pageKey==='string'&&['codeforces','luogu','about'].includes(item.pageKey)?item.pageKey:null;
       const trashedAt=status==='trash'&&typeof item.trashedAt==='string'?item.trashedAt:null;
-      const previousStatus=status==='trash'&&['draft','published','archived'].includes(item.previousStatus)?item.previousStatus:null;
-      const res=await db.prepare('INSERT OR IGNORE INTO posts (id,title,content,excerpt,category,status,tags,cover,author_id,created_at,updated_at,published_at,version,page_key,trashed_at,previous_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(item.id,item.title.trim(),item.content,excerpt,category,status,tags,item.cover||'',auth.userId||'owner',createdAt,updatedAt,publishedAt,version,pageKey,trashedAt,previousStatus).run();
+      const previousStatus=status==='trash'?'published':null;
+      const res=await db.prepare('INSERT OR IGNORE INTO posts (id,title,content,excerpt,category,status,tags,cover,author_id,created_at,updated_at,published_at,version,page_key,trashed_at,previous_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(item.id,item.title.trim(),item.content,excerpt,category,status,tags,'',auth.userId||'owner',createdAt,updatedAt,publishedAt,version,pageKey,trashedAt,previousStatus).run();
       if(res.meta?.changes)importedIds.push(item.id);else skipped++;
     }
     if(importedIds.length){
@@ -185,7 +183,7 @@ export async function routeAPI(request,env,options={}){
     else{
       if(scope==='posts'){conditions.push('page_key IS NULL');countScope=' AND page_key IS NULL';}
       else if(scope==='pages'){conditions.push('page_key IS NOT NULL');countScope=' AND page_key IS NOT NULL';}
-      if(['draft','published','archived','trash'].includes(requestedStatus)){conditions.push('status = ?');args.push(requestedStatus);}
+      if(['published','trash'].includes(requestedStatus)){conditions.push('status = ?');args.push(requestedStatus);}
       else if(scope==='pages'&&requestedStatus==='all'){conditions.push("status != 'deleted'");}
       else{conditions.push("status NOT IN ('trash','deleted')");}
     }
@@ -214,14 +212,14 @@ export async function routeAPI(request,env,options={}){
     const now=new Date().toISOString(),id=match?.[2]??crypto.randomUUID();
     const tags=JSON.stringify([...new Set(input.tags??[])]),excerpt=(input.excerpt||input.content.replace(/[#*`>\[\]()!]/g,'').replace(/\s+/g,' ').trim().slice(0,130));
     if(method==='POST'){
-      const insert=db.prepare('INSERT INTO posts (id,title,content,excerpt,category,status,tags,cover,author_id,created_at,updated_at,published_at,version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,input.title.trim(),input.content,excerpt,input.category,input.status,tags,input.cover||'',auth.userId||'owner',now,now,input.status==='published'?now:null,1);
+      const insert=db.prepare('INSERT INTO posts (id,title,content,excerpt,category,status,tags,cover,author_id,created_at,updated_at,published_at,version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,input.title.trim(),input.content,excerpt,input.category,'published',tags,'',auth.userId||'owner',now,now,now,1);
       if(input.pinned!==undefined)await db.batch([insert,pinStatement(db,id,input.pinned,1,now)]);else await insert.run();
     }else{
       if(!Number.isInteger(input.version)||input.version<1)return json({error:'请先重新加载文章'},400);
       await materialize(db,id);
       const existing=await db.prepare('SELECT published_at,status FROM posts WHERE id = ?').bind(id).first();if(!existing||existing.status==='deleted')return json({error:'文章不存在'},404);
       if(existing.status==='trash')return json({error:'请先从回收站恢复这篇内容'},409);
-      const update=db.prepare("UPDATE posts SET title=?,content=?,excerpt=?,category=?,status=?,tags=?,cover=?,updated_at=?,published_at=?,version=version+1 WHERE id=? AND version=? AND status NOT IN ('trash','deleted')").bind(input.title.trim(),input.content,excerpt,input.category,input.status,tags,input.cover||'',now,input.status==='published'?(existing.published_at||now):existing.published_at,id,input.version);
+      const update=db.prepare("UPDATE posts SET title=?,content=?,excerpt=?,category=?,status=?,tags=?,cover='',updated_at=?,published_at=?,version=version+1 WHERE id=? AND version=? AND status NOT IN ('trash','deleted')").bind(input.title.trim(),input.content,excerpt,input.category,'published',tags,now,existing.published_at||now,id,input.version);
       const result=input.pinned!==undefined?(await db.batch([pinStatement(db,id,input.pinned,input.version,now),update]))[1]:await update.run();
       if(!result.meta?.changes)return json({error:'文章已在其他页面更新，请重新加载后再编辑'},409);
     }
@@ -244,7 +242,7 @@ export async function routeAPI(request,env,options={}){
       result=await db.prepare("UPDATE posts SET previous_status=status,status='trash',trashed_at=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND status NOT IN ('trash','deleted')").bind(now,now,id,input.version).run();
     }else if(input.action==='restore'){
       if(existing.status!=='trash')return json({error:'这篇内容不在回收站中'},409);
-      result=await db.prepare("UPDATE posts SET status=COALESCE(previous_status,'draft'),previous_status=NULL,trashed_at=NULL,updated_at=?,version=version+1 WHERE id=? AND version=? AND status='trash'").bind(now,id,input.version).run();
+      result=await db.prepare("UPDATE posts SET status='published',previous_status=NULL,trashed_at=NULL,published_at=COALESCE(published_at,?),updated_at=?,version=version+1 WHERE id=? AND version=? AND status='trash'").bind(now,now,id,input.version).run();
     }else return json({error:'操作不正确'},400);
     if(!result.meta?.changes)return json({error:'内容已更新，请重新加载后操作'},409);
     if(method==='DELETE')return json({deleted:true});
@@ -265,7 +263,7 @@ export async function routeAPI(request,env,options={}){
 export async function serveMedia(request,env,options={}){
   const id=new URL(request.url).pathname.slice('/media/'.length);if(!/^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/.test(id)||!env.DB||!env.BUCKET)return new Response('Not found',{status:404});
   const row=await env.DB.prepare('SELECT object_key,mime FROM uploads WHERE id = ?').bind(id).first();if(!row)return new Response('Not found',{status:404});
-  if(!(await authenticateAdmin(request,env,options))){const path='/media/'+id;const used=await env.DB.prepare("SELECT id FROM posts WHERE status = 'published' AND (cover = ? OR instr(content, ?) > 0) LIMIT 1").bind(path,path).first();if(!used)return new Response('Not found',{status:404});}
+  if(!(await authenticateAdmin(request,env,options))){const path='/media/'+id;const used=await env.DB.prepare("SELECT id FROM posts WHERE status = 'published' AND instr(content, ?) > 0 LIMIT 1").bind(path).first();if(!used)return new Response('Not found',{status:404});}
   const object=await env.BUCKET.get(row.object_key);if(!object)return new Response('Not found',{status:404});
   return new Response(request.method==='HEAD'?null:object.body,{headers:{'Content-Type':row.mime,'Cache-Control':'private, max-age=60','X-Content-Type-Options':'nosniff','Content-Disposition':'inline'}});
 }

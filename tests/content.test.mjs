@@ -5,6 +5,7 @@ import { routeAPI, serveMedia } from '../worker/api.mjs';
 import { clearAuthCaches, createSessionToken } from '../worker/auth.mjs';
 import { createLocalDB } from '../scripts/local-bindings.mjs';
 import { renderMarkdown } from '../docs/.vitepress/theme/components/cms-client.js';
+import { validImageUrl } from '../src/site-model.js';
 
 const migration = fs
   .readdirSync('drizzle')
@@ -94,10 +95,9 @@ const draft = {
   title: '测试题解',
   content: '## 解题思路\n\n测试正文。',
   category: 'solution',
-  status: 'draft',
+  status: 'published',
   tags: ['图论'],
   excerpt: '',
-  cover: '',
 };
 
 test('password login issues signed HttpOnly cookie, enforces rate limit and supports logout', async () => {
@@ -215,27 +215,23 @@ test('Cloudflare Access JWT verifies RS256 signature, audience, email and reject
   }
 });
 
-test('external https and local /images cover URLs are validated safely when R2 is disabled', async () => {
+test('cover feature is retired while inline image URL validation and R2 fallback remain safe', async () => {
   const env = await fixture({ withBucket: false });
   try {
     const health = await (await routeAPI(req('/api/health', 'GET', undefined, false), env)).json();
     assert.equal(health.uploads, false);
     assert.equal(health.database, true);
 
-    const httpsPost = await routeAPI(
-      req('/api/admin/posts', 'POST', { ...draft, status: 'published', cover: 'https://img.example.com/blog/cover.webp' }, true, 'https://site.test', env),
+    const created = await routeAPI(
+      req('/api/admin/posts', 'POST', { ...draft, cover: 'https://img.example.com/blog/cover.webp' }, true, 'https://site.test', env),
       env
     );
-    assert.equal(httpsPost.status, 201);
-    assert.equal((await httpsPost.json()).post.cover, 'https://img.example.com/blog/cover.webp');
+    assert.equal(created.status, 201);
+    assert.equal((await created.json()).post.cover, undefined);
 
-    const localPost = await routeAPI(
-      req('/api/admin/posts', 'POST', { ...draft, status: 'published', cover: '/images/mountain-lake.jpg' }, true, 'https://site.test', env),
-      env
-    );
-    assert.equal(localPost.status, 201);
-
-    for (const badCover of [
+    assert.equal(validImageUrl('https://img.example.com/blog/inline.webp'), true);
+    assert.equal(validImageUrl('/images/mountain-lake.jpg'), true);
+    for (const badUrl of [
       'http://insecure.example.com/a.jpg',
       'javascript:alert(1)',
       'data:image/png;base64,abc',
@@ -243,8 +239,7 @@ test('external https and local /images cover URLs are validated safely when R2 i
       '/images/../secret.txt',
       'https://user:pass@example.com/a.jpg',
     ]) {
-      const res = await routeAPI(req('/api/admin/posts', 'POST', { ...draft, cover: badCover }, true, 'https://site.test', env), env);
-      assert.equal(res.status, 400);
+      assert.equal(validImageUrl(badUrl), false);
     }
 
     // Upload endpoint gracefully reports 503 when BUCKET is not configured
@@ -262,7 +257,7 @@ test('external https and local /images cover URLs are validated safely when R2 i
   }
 });
 
-test('editor saves pin with content, preserves other pins and custom order, and never exposes pinned drafts', async () => {
+test('editor saves pin with content, preserves other pins and custom order, and hides trashed pins', async () => {
   const env = await fixture();
   try {
     const initial = await (await routeAPI(req('/api/admin/post-order', 'GET', undefined, true, 'https://site.test', env), env)).json();
@@ -274,8 +269,6 @@ test('editor saves pin with content, preserves other pins and custom order, and 
     let post = (await created.json()).post;
     assert.equal(post.pinned, true);
     assert.equal((await (await routeAPI(req('/api/admin/posts/' + post.id, 'GET', undefined, true, 'https://site.test', env), env)).json()).post.pinned, true);
-    assert.ok(!(await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).posts.some((p) => p.id === post.id));
-    post = (await (await routeAPI(req('/api/admin/posts/' + post.id, 'PUT', { ...post, status: 'published' }, true, 'https://site.test', env), env)).json()).post;
     assert.ok((await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).posts.find((p) => p.id === post.id).pinned);
     let layout = await (await routeAPI(req('/api/admin/post-order', 'GET', undefined, true, 'https://site.test', env), env)).json();
     assert.deepEqual(layout.orderedIds, orderedIds);
@@ -328,14 +321,14 @@ test('article and pin changes roll back together when a content write fails', as
   }
 });
 
-test('post order persists independently, pins precede custom rank across pages and filters, private pins stay private', async () => {
+test('post order persists independently, pins precede custom rank across pages and filters, trashed pins stay hidden', async () => {
   const env = await fixture();
   try {
     const created = [];
     for (let i = 0; i < 14; i++) {
-      created.push((await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, title: '排序测试 ' + i, status: 'published' }, true, 'https://site.test', env), env)).json()).post);
+      created.push((await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, title: '排序测试 ' + i }, true, 'https://site.test', env), env)).json()).post);
     }
-    const secret = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, title: '私密置顶草稿' }, true, 'https://site.test', env), env)).json()).post;
+    const secret = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, title: '回收站隐藏文章' }, true, 'https://site.test', env), env)).json()).post;
     const all = await (await routeAPI(req('/api/admin/post-order', 'GET', undefined, true, 'https://site.test', env), env)).json();
     assert.equal(all.version, 0);
     const orderedIds = [...created].reverse().map((p) => p.id);
@@ -343,6 +336,7 @@ test('post order persists independently, pins precede custom rank across pages a
     const response = await routeAPI(req('/api/admin/post-order', 'PUT', { version: 0, orderedIds, pinnedIds }, true, 'https://site.test', env), env);
     assert.equal(response.status, 200);
     assert.equal((await response.json()).version, 1);
+    await routeAPI(req('/api/admin/posts/' + secret.id, 'PATCH', { action: 'trash', version: secret.version }, true, 'https://site.test', env), env);
     const first = await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json();
     assert.equal(first.posts[0].id, created[0].id);
     assert.equal(first.posts[0].pinned, true);
@@ -360,7 +354,7 @@ test('post order persists independently, pins precede custom rank across pages a
     assert.equal(after.updatedAt, created[0].updatedAt);
     assert.equal(after.version, created[0].version);
     const backup = await (await routeAPI(req('/api/admin/export', 'GET', undefined, true, 'https://site.test', env), env)).json();
-    assert.deepEqual(backup.postOrder.pinnedIds, pinnedIds);
+    assert.deepEqual(backup.postOrder.pinnedIds, [created[0].id, secret.id]);
     assert.equal((await routeAPI(req('/api/admin/post-order', 'PUT', { version: 1, orderedIds: [], pinnedIds: [] }, true, 'https://site.test', env), env)).status, 200);
     const reset = await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json();
     assert.ok(reset.posts.every((p) => !p.pinned));
@@ -388,22 +382,24 @@ test('post ordering requires owner and same origin, validates IDs and protects c
   }
 });
 
-test('draft privacy, publication, conflict detection and reversible archive', async () => {
+test('publication, conflict detection, trash privacy and retired draft/archive rejection', async () => {
   const env = await fixture();
   try {
+    assert.equal((await routeAPI(req('/api/admin/posts', 'POST', { ...draft, status: 'draft' }, true, 'https://site.test', env), env)).status, 400);
+    assert.equal((await routeAPI(req('/api/admin/posts', 'POST', { ...draft, status: 'archived' }, true, 'https://site.test', env), env)).status, 400);
     const created = await routeAPI(req('/api/admin/posts', 'POST', draft, true, 'https://site.test', env), env);
     assert.equal(created.status, 201);
     const p = (await created.json()).post;
-    assert.equal((await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).total, 0);
-    assert.equal((await routeAPI(req('/api/posts/' + p.id, 'GET', undefined, false), env)).status, 404);
-    const published = await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, status: 'published' }, true, 'https://site.test', env), env);
-    assert.equal(published.status, 200);
-    const live = (await published.json()).post;
-    assert.equal(live.version, 2);
+    assert.equal(p.status, 'published');
+    assert.equal((await (await routeAPI(req('/api/posts', 'GET', undefined, false), env)).json()).total, 1);
     assert.equal((await (await routeAPI(req('/api/posts/' + p.id, 'GET', undefined, false), env)).json()).post.content, draft.content);
-    assert.equal((await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, title: 'stale update', status: 'published' }, true, 'https://site.test', env), env)).status, 409);
-    const archived = await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...live, status: 'archived' }, true, 'https://site.test', env), env);
-    assert.equal(archived.status, 200);
+    const updated = await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, title: '更新后标题' }, true, 'https://site.test', env), env);
+    assert.equal(updated.status, 200);
+    const live = (await updated.json()).post;
+    assert.equal(live.version, 2);
+    assert.equal((await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, title: 'stale update' }, true, 'https://site.test', env), env)).status, 409);
+    const trashed = await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: live.version }, true, 'https://site.test', env), env);
+    assert.equal(trashed.status, 200);
     assert.equal((await routeAPI(req('/api/posts/' + p.id, 'GET', undefined, false), env)).status, 404);
     assert.equal((await (await routeAPI(req('/api/admin/posts/' + p.id, 'GET', undefined, true, 'https://site.test', env), env)).json()).post.content, draft.content);
   } finally {
@@ -422,7 +418,7 @@ test('admin authorization and cross-origin write rejection', async () => {
   }
 });
 
-test('image uploads are typed and draft-only media stays private when R2 is bound', async () => {
+test('image uploads are typed and unreferenced or trashed media stays private when R2 is bound', async () => {
   const env = await fixture({ withBucket: true });
   try {
     const bytes = fs.readFileSync('docs/public/images/avatar.jpg');
@@ -431,11 +427,13 @@ test('image uploads are typed and draft-only media stays private when R2 is boun
     assert.equal(response.status, 201);
     const image = (await response.json()).url;
     assert.equal((await serveMedia(req(image, 'GET', undefined, false), env)).status, 404);
-    const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, status: 'published', cover: image }, true, 'https://site.test', env), env)).json()).post;
+    const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, content: `![图](${image})\n\n正文` }, true, 'https://site.test', env), env)).json()).post;
     assert.ok(p.id);
     const served = await serveMedia(req(image, 'GET', undefined, false), env);
     assert.equal(served.status, 200);
     assert.deepEqual(Buffer.from(await served.arrayBuffer()), bytes);
+    await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: p.version }, true, 'https://site.test', env), env);
+    assert.equal((await serveMedia(req(image, 'GET', undefined, false), env)).status, 404);
     const invalid = await routeAPI(
       new Request('https://site.test/api/admin/uploads', { method: 'POST', headers: { ...headers, 'content-type': 'image/svg+xml' }, body: '<svg onload="alert(1)" />' }),
       env
@@ -514,28 +512,26 @@ test('ordinary post deletion, search, filters, counts and private content backup
   const env = await fixture();
   try {
     const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, title: '100%_ 图论日记', category: 'daily' }, true, 'https://site.test', env), env)).json()).post;
-    const search = await (await routeAPI(req('/api/admin/posts?q=' + encodeURIComponent('%_') + '&category=daily', 'GET', undefined, true, 'https://site.test', env), env)).json();
+    const search = await (await routeAPI(req('/api/admin/posts?scope=posts&q=' + encodeURIComponent('%_') + '&category=daily', 'GET', undefined, true, 'https://site.test', env), env)).json();
     assert.equal(search.total, 1);
     assert.equal(search.posts[0].id, p.id);
-    assert.equal(search.counts.draft, 1);
-    assert.equal(search.counts.published, 3);
+    assert.equal(search.counts.published, 1);
     assert.equal((await (await routeAPI(req('/api/admin/posts?q=' + encodeURIComponent("' OR 1=1 --"), 'GET', undefined, true, 'https://site.test', env), env)).json()).total, 0);
-    assert.equal((await (await routeAPI(req('/api/posts?q=' + encodeURIComponent('图论日记'), 'GET', undefined, false), env)).json()).total, 0);
-    // Body-content search finds published posts by body keywords while keeping drafts private.
-    const pub = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, title: '最小生成树笔记', content: '使用 Kruskal 和并查集求解 MST。', excerpt: '图论专题', status: 'published' }, true, 'https://site.test', env), env)).json()).post;
+    // Body-content search finds published posts by body keywords while keeping trashed posts private.
+    const pub = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, title: '最小生成树笔记', content: '使用 Kruskal 和并查集求解 MST。', excerpt: '图论专题' }, true, 'https://site.test', env), env)).json()).post;
     const bodyMatch = await (await routeAPI(req('/api/posts?q=' + encodeURIComponent('Kruskal'), 'GET', undefined, false), env)).json();
     assert.equal(bodyMatch.total, 1);
     assert.equal(bodyMatch.posts[0].id, pub.id);
-    assert.equal((await (await routeAPI(req('/api/posts?q=' + encodeURIComponent('测试正文'), 'GET', undefined, false), env)).json()).total, 0);
     const backup = await (await routeAPI(req('/api/admin/export', 'GET', undefined, true, 'https://site.test', env), env)).json();
     assert.equal(backup.posts.find((x) => x.id === p.id).content, draft.content);
     assert.equal((await routeAPI(req('/api/admin/export', 'GET', undefined, false), env)).status, 403);
     assert.equal((await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: p.version }, true, 'https://other.test', env), env)).status, 403);
     const t = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: p.version }, true, 'https://site.test', env), env)).json()).post;
-    assert.equal((await (await routeAPI(req('/api/admin/posts', 'GET', undefined, true, 'https://site.test', env), env)).json()).total, 4);
-    assert.equal((await (await routeAPI(req('/api/admin/posts?status=trash', 'GET', undefined, true, 'https://site.test', env), env)).json()).total, 1);
+    assert.equal((await (await routeAPI(req('/api/posts?q=' + encodeURIComponent('图论日记'), 'GET', undefined, false), env)).json()).total, 0);
+    assert.equal((await (await routeAPI(req('/api/admin/posts?scope=posts&status=published', 'GET', undefined, true, 'https://site.test', env), env)).json()).total, 1);
+    assert.equal((await (await routeAPI(req('/api/admin/posts?scope=posts&status=trash', 'GET', undefined, true, 'https://site.test', env), env)).json()).total, 1);
     const restored = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'restore', version: t.version }, true, 'https://site.test', env), env)).json()).post;
-    assert.equal(restored.status, 'draft');
+    assert.equal(restored.status, 'published');
     const t2 = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: restored.version }, true, 'https://site.test', env), env)).json()).post;
     assert.equal((await routeAPI(req('/api/admin/posts/' + p.id, 'DELETE', { version: t2.version, confirmTitle: p.title }, true, 'https://site.test', env), env)).status, 200);
     assert.equal(await env.DB.prepare('SELECT id FROM posts WHERE id=?').bind(p.id).first(), null);
@@ -552,10 +548,7 @@ test('public taxonomy counts only published posts excluding built-in pages and f
     assert.equal(initial.total, 0);
     assert.deepEqual(initial.categories, []);
     assert.deepEqual(initial.tags, []);
-    const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, tags: ['私密草稿标签'] }, true, 'https://site.test', env), env)).json()).post;
-    assert.equal((await stats()).total, 0);
-    assert.ok(!(await stats()).tags.some((t) => t.name === '私密草稿标签'));
-    const published = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, status: 'published', tags: ['图论', '图论', '最短路'] }, true, 'https://site.test', env), env)).json()).post;
+    const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, tags: ['图论', '图论', '最短路'] }, true, 'https://site.test', env), env)).json()).post;
     const after = await stats();
     assert.equal(after.total, 1);
     assert.equal(after.categories.find((c) => c.key === 'solution').count, 1);
@@ -568,13 +561,12 @@ test('public taxonomy counts only published posts excluding built-in pages and f
     assert.equal(filtered.posts[0].id, p.id);
     assert.equal((await (await routeAPI(req('/api/posts?tag=' + encodeURIComponent('图'), 'GET', undefined, false), env)).json()).total, 0);
     assert.equal((await (await routeAPI(req('/api/posts?tag=' + encodeURIComponent("' OR 1=1 --"), 'GET', undefined, false), env)).json()).total, 0);
-    const trashed = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: published.version }, true, 'https://site.test', env), env)).json()).post;
+    const trashed = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'trash', version: p.version }, true, 'https://site.test', env), env)).json()).post;
     assert.equal((await stats()).total, 0);
     assert.ok(!(await stats()).tags.some((t) => t.name === '最短路'));
     const restored = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PATCH', { action: 'restore', version: trashed.version }, true, 'https://site.test', env), env)).json()).post;
+    assert.equal(restored.status, 'published');
     assert.equal((await stats()).total, 1);
-    await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...restored, status: 'archived' }, true, 'https://site.test', env), env);
-    assert.equal((await stats()).total, 0);
   } finally {
     env.DB.close();
   }
@@ -583,16 +575,17 @@ test('public taxonomy counts only published posts excluding built-in pages and f
 test('custom categories accept free text, retain legacy labels and work in filters and counts', async () => {
   const env = await fixture();
   try {
-    const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, category: '  C++ / STL  ', status: 'published' }, true, 'https://site.test', env), env)).json()).post;
+    const p = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, category: '  C++ / STL  ' }, true, 'https://site.test', env), env)).json()).post;
     assert.equal(p.category, 'C++ / STL');
     const listed = await (await routeAPI(req('/api/posts?category=' + encodeURIComponent('C++ / STL'), 'GET', undefined, false), env)).json();
     assert.equal(listed.total, 1);
     assert.equal(listed.posts[0].id, p.id);
     const stats = await (await routeAPI(req('/api/content-stats', 'GET', undefined, false), env)).json();
     assert.equal(stats.categories.find((c) => c.key === 'C++ / STL').count, 1);
-    const d = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, category: '私密学习记录' }, true, 'https://site.test', env), env)).json()).post;
+    const d = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, category: '部署' }, true, 'https://site.test', env), env)).json()).post;
     const suggestions = await (await routeAPI(req('/api/admin/categories', 'GET', undefined, true, 'https://site.test', env), env)).json();
-    assert.ok(suggestions.categories.some((c) => c.label === '私密学习记录'));
+    assert.ok(suggestions.categories.some((c) => c.label === '部署'));
+    await routeAPI(req('/api/admin/posts/' + d.id, 'PATCH', { action: 'trash', version: d.version }, true, 'https://site.test', env), env);
     const publicStats = await (await routeAPI(req('/api/content-stats', 'GET', undefined, false), env)).json();
     assert.ok(!publicStats.categories.some((c) => c.key === d.category));
     assert.equal((await routeAPI(req('/api/admin/categories', 'GET', undefined, false), env)).status, 403);
@@ -605,7 +598,7 @@ test('custom categories accept free text, retain legacy labels and work in filte
     const updated = (await (await routeAPI(req('/api/admin/posts/' + p.id, 'PUT', { ...p, category: '比赛复盘' }, true, 'https://site.test', env), env)).json()).post;
     assert.equal(updated.category, '比赛复盘');
     assert.equal((await (await routeAPI(req('/api/posts?category=' + encodeURIComponent('C++ / STL'), 'GET', undefined, false), env)).json()).total, 0);
-    const article = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, category: '文章', status: 'published' }, true, 'https://site.test', env), env)).json()).post;
+    const article = (await (await routeAPI(req('/api/admin/posts', 'POST', { ...draft, category: '文章' }, true, 'https://site.test', env), env)).json()).post;
     assert.equal(article.category, 'article');
     const labels = await (await routeAPI(req('/api/posts?category=' + encodeURIComponent('文章'), 'GET', undefined, false), env)).json();
     assert.equal(labels.total, 1);

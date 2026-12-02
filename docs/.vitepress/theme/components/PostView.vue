@@ -26,7 +26,6 @@ onMounted(async()=>{try{const id=new URLSearchParams(location.search).get('id');
       <div class="reading-meta"><span class="reading-cat-pill">{{categoryLabel(post.category)}}</span><time :datetime="post.publishedAt">{{dateLabel(post.publishedAt)}}</time><span v-if="stats" class="reading-stats">{{stats.label}}</span></div>
       <h1>{{post.title}}</h1>
       <p class="reading-excerpt" v-if="post.excerpt">{{post.excerpt}}</p>
-      <img v-if="post.cover" :src="post.cover" :alt="post.title" class="reading-cover">
     </template>
     <template #footer>
       <nav class="reading-tags" v-if="post.tags.length" aria-label="文章标签"><a v-for="t in post.tags" :key="t" :href="tagLink(t)">{{t}}</a></nav>
