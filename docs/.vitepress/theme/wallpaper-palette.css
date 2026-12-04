@@ -8727,3 +8727,1047 @@ body:has(.cms-card-admin) .VPNavBar .container {
     animation: none !important;
   }
 }
+
+
+/* ==========================================================================
+   Minecraft Book & Quill Theme — De-AI Refined Pass (方案一 · 书与笔):
+   - Escapes warm-cream/terracotta SaaS clichés with stone-washed Birch Paper
+     (#F6F3EC), weathered Spruce-Stone trim (#625546), Moss Leaf (#2D7A4D)
+     and restrained Aged Gold (#996822)
+   - Crisp stepped voxel block shadows (no blurry SaaS drop-shadow glow)
+   - Real visual hierarchy: quiet index strip, gilded corner-notch pins,
+     shared-hairline crafting-grid stack, clean book-page reading excerpt
+   - Full cohesion across homepage, reading, OJ charts, About & /admin.html
+   ========================================================================== */
+:root {
+  --folio-surface: rgba(246, 243, 236, .93);
+  --folio-lilac-surface: rgba(246, 243, 236, .93);
+  --folio-card-surface: rgba(247, 244, 238, .945);
+  --folio-card-pinned-surface: rgba(249, 246, 239, .965);
+  --folio-toc-surface: rgba(247, 244, 238, .95);
+  --folio-reading-surface: rgba(250, 248, 243, .972);
+  --folio-paper: #f8f6f0;
+  --folio-line: rgba(94, 80, 64, .22);
+  --folio-hairline: rgba(94, 80, 64, .13);
+  --folio-ink: #221d17;
+  --folio-muted: #584e42;
+  --folio-quiet: #7c7163;
+  --folio-accent: #2d7a4d;
+  --folio-accent-hover: #215e3a;
+  --folio-warm: #996822;
+  --folio-violet: #5e5040;
+  --folio-shadow: 0 3px 0 rgba(46, 37, 26, .26), 0 8px 18px rgba(18, 13, 8, .12);
+  --folio-glass-highlight: inset 2px 2px 0 rgba(255, 254, 250, .86), inset -2px -2px 0 rgba(102, 86, 66, .14);
+  --folio-radius: 2px;
+
+  /* Birch-Stone & Voxel Material Primitives */
+  --mc-radius: 2px;
+  --mc-oak-border: 2px solid rgba(98, 84, 68, .50);
+  --mc-oak-border-subtle: 1.5px solid rgba(98, 84, 68, .36);
+  --mc-bevel: inset 2px 2px 0 rgba(255, 254, 250, .88), inset -2px -2px 0 rgba(102, 86, 66, .14), 0 3px 0 rgba(46, 37, 26, .26), 0 8px 18px rgba(18, 13, 8, .12);
+  --mc-bevel-quiet: inset 1.5px 1.5px 0 rgba(255, 254, 250, .82), 0 2px 0 rgba(46, 37, 26, .18);
+  --mc-slot-bg: rgba(232, 226, 212, .62);
+  --mc-slot-border: 1.5px solid rgba(98, 84, 68, .28);
+  --mc-slot-shadow: inset 1.5px 1.5px 0 rgba(78, 66, 52, .12), inset -1px -1px 0 rgba(255, 254, 250, .74);
+  --mc-btn-shadow: inset 2px 2px 0 rgba(255, 255, 255, .20), inset -2px -2px 0 rgba(0, 0, 0, .24);
+  --mc-code-bg: #f0ece2;
+  --mc-code-head: #e7e1d4;
+
+  /* VitePress & Teek Overrides */
+  --vp-c-brand-1: #2d7a4d;
+  --vp-c-brand-2: #398e5b;
+  --vp-c-brand-3: #2d7a4d;
+  --vp-c-brand-soft: rgba(45, 122, 77, .10);
+  --vp-c-text-1: #221d17;
+  --vp-c-text-2: #584e42;
+  --vp-c-text-3: #7c7163;
+  --vp-c-divider: rgba(94, 80, 64, .18);
+  --vp-c-bg: #f8f6f0;
+  --vp-c-bg-soft: #efeae0;
+  --vp-c-bg-alt: #ece6da;
+  --vp-code-bg: #efeae0;
+  --vp-code-color: #245939;
+  --tk-theme-color: #2d7a4d;
+  --tk-home-card-border-radius: 2px;
+}
+
+html {
+  background: #23201a;
+}
+::selection {
+  background: rgba(45, 122, 77, .20);
+  color: #1c1712;
+}
+
+/* Balanced Sunlit Mist Veil behind Reading Pages */
+body:has(.reading-page) .tk-body-bg-image .mask,
+body:has(.reading-page) .folio-video-mask {
+  background: linear-gradient(
+    90deg,
+    rgba(22, 20, 16, .08) 0%,
+    rgba(242, 238, 228, .38) 14%,
+    rgba(247, 244, 236, .56) 50%,
+    rgba(242, 238, 228, .38) 86%,
+    rgba(22, 20, 16, .08) 100%
+  ) !important;
+}
+
+/* 1. Equal-Width Floating Birch-Stone Navbar */
+.VPNavBar .container {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+  backdrop-filter: blur(10px) saturate(112%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(112%) !important;
+}
+html.folio-nav-scrolled:not(.folio-nav-hidden) .VPNavBar .container,
+body:has(.cms-card-admin) .VPNavBar .container {
+  background: var(--folio-reading-surface) !important;
+  border-color: rgba(98, 84, 68, .58) !important;
+}
+.VPNavBarTitle .title {
+  color: var(--folio-ink) !important;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.VPNavBarTitle .title:hover {
+  color: var(--folio-accent) !important;
+}
+
+/* Recessed Search Slot & Dropdown */
+.site-search-shell {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-slot-border) !important;
+  background: var(--mc-slot-bg) !important;
+  box-shadow: var(--mc-slot-shadow) !important;
+}
+.site-search-shell:hover {
+  border-color: rgba(45, 122, 77, .55) !important;
+  background: rgba(242, 238, 228, .88) !important;
+}
+.site-search-wrap.is-open .site-search-shell {
+  border-radius: var(--mc-radius) !important;
+  background: var(--folio-reading-surface) !important;
+  border-color: var(--folio-accent) !important;
+  box-shadow: inset 1.5px 1.5px 0 rgba(45, 122, 77, .12), 0 0 0 2px rgba(45, 122, 77, .13) !important;
+}
+.site-search-icon-btn {
+  color: var(--folio-muted);
+}
+.site-search-icon-btn:focus-visible {
+  border-radius: var(--mc-radius);
+}
+.site-search-wrap .site-search-input::placeholder {
+  color: var(--folio-quiet);
+}
+.site-search-wrap .site-search-clear {
+  border-radius: var(--mc-radius);
+}
+.site-search-wrap .site-search-clear:hover {
+  background: rgba(94, 80, 64, .10);
+}
+.site-search-wrap .site-search-esc {
+  border-radius: var(--mc-radius);
+  border-color: rgba(94, 80, 64, .22);
+  background: rgba(232, 226, 212, .7);
+  color: var(--folio-muted);
+}
+.site-search-dropdown {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-reading-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.site-search-dropdown .site-search-item {
+  border-radius: var(--mc-radius);
+}
+.site-search-item.is-active {
+  background: rgba(45, 122, 77, .09) !important;
+  border-color: rgba(45, 122, 77, .24) !important;
+}
+.site-search-dropdown mark {
+  background: rgba(153, 104, 34, .20);
+  color: var(--folio-ink);
+  border-radius: 1px;
+  padding: 0 2px;
+}
+
+/* 2. Homepage Feed: Clear Visual Hierarchy (Quiet Ledger Strip + Hero Voxel Cards) */
+.journal-home-heading {
+  padding: 11px 18px !important;
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border-subtle) !important;
+  background: rgba(244, 240, 232, .88) !important;
+  box-shadow: var(--mc-bevel-quiet) !important;
+}
+.journal-home-heading h2 {
+  font-size: 16.5px !important;
+  font-weight: 650;
+}
+.journal-home-heading > a:hover,
+.journal-home-heading > a:focus-visible {
+  border-bottom-color: rgba(45, 122, 77, .55);
+}
+.journal-feed .journal-card,
+.journal-feed .journal-card:nth-child(3n + 2) {
+  position: relative;
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+  transition: border-color .16s ease, background .16s ease !important;
+}
+/* Grounded Hover: Quiet Title Ink Shift, Zero Generic SaaS Glow */
+.journal-feed .journal-card:hover {
+  background: var(--folio-reading-surface) !important;
+  border-color: rgba(74, 62, 48, .66) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.journal-feed .journal-card:hover h2 {
+  color: var(--folio-accent) !important;
+}
+/* Pinned Card: Restrained Gilded Pixel Corner Notch (Replaces Loud Top SaaS Stripe) */
+.journal-feed .journal-card.is-pinned {
+  background: var(--folio-card-pinned-surface) !important;
+  border-color: rgba(132, 98, 46, .56) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.journal-feed .journal-card.is-pinned::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  background: linear-gradient(225deg, #b8822d 0%, #b8822d 50%, transparent 51%);
+  pointer-events: none;
+}
+.journal-feed .journal-card.is-pinned:hover {
+  border-color: rgba(153, 104, 34, .78) !important;
+}
+.journal-feed .journal-tags > span:before {
+  color: rgba(45, 122, 77, .62);
+}
+.journal-pagination {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border-subtle) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: var(--mc-bevel-quiet) !important;
+}
+.journal-pagination button {
+  border-radius: var(--mc-radius);
+  border-color: rgba(94, 80, 64, .30);
+  color: var(--folio-accent);
+}
+
+/* 3. Framed Hatsune Miku Spruce-Oak Painting Card (Pure Plan 4 Portrait Preserved) */
+.tk-my.is-circle-bg {
+  border-radius: var(--mc-radius) !important;
+  border: 3px solid #5f4c38 !important;
+  box-shadow: inset 0 0 0 2px rgba(244, 232, 206, .30), 0 3px 0 rgba(38, 28, 18, .38), 0 10px 24px rgba(16, 12, 8, .28) !important;
+}
+.tk-my.is-circle-bg:hover {
+  border-color: #776048 !important;
+}
+.folio-miku-about-hint {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(28, 23, 17, .74);
+  border: 1.5px solid rgba(244, 232, 206, .40);
+  color: #f8f4ea;
+}
+
+/* 4. Sidebar Panels: Crisp Voxel Ledger + Segmented XP Bars + Shared-Hairline Crafting Stack */
+.tk-home-main__content__info .tk-page-card:not(.tk-my),
+.tk-home-main__content__info .content-stats-card,
+.tk-home-main__content__info .content-stats-tags,
+.tk-home-main__content__info .oj-stats-card,
+.tk-home-main__content__info .stack-card {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+
+/* Harmonize OJ Specialist Cyan & Master Orange into Cohesive Moss-Emerald / Aged-Gold Palette */
+.tier-specialist,
+.oj-cf-banner.tier-specialist {
+  --cf-tier: var(--folio-accent);
+}
+.tier-master,
+.oj-cf-banner.tier-master {
+  --cf-tier: var(--folio-warm);
+}
+.oj-cf-banner.tier-specialist .oj-cf-rating,
+.oj-cf-banner.tier-specialist .oj-cf-rank,
+.oj-hero-rank-pill,
+.about-oj-tile.tier-specialist .about-oj-val strong,
+.about-oj-tile.tier-specialist .about-oj-val span,
+.platform-kpi-card.is-cf strong,
+.rating-card-rating,
+.rating-card-rank {
+  color: var(--folio-accent) !important;
+}
+.platform-kpi-card.is-warm strong,
+.platform-kpi-card.is-amber strong,
+.oj-cf-max-diff {
+  color: var(--folio-warm) !important;
+}
+.oj-chevron {
+  color: rgba(94, 80, 64, .44);
+}
+.oj-topic-row {
+  border-radius: var(--mc-radius);
+}
+.oj-topic-row:hover {
+  background: rgba(45, 122, 77, .07);
+}
+/* Segmented Minecraft Experience Bars */
+.oj-topic-track {
+  height: 7px !important;
+  border-radius: 1px !important;
+  background: rgba(94, 80, 64, .16) !important;
+  box-shadow: inset 1px 1px 0 rgba(46, 36, 24, .14);
+  position: relative;
+  overflow: hidden;
+}
+.oj-topic-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 11px,
+    rgba(34, 29, 23, .17) 11px,
+    rgba(34, 29, 23, .17) 12.5px
+  );
+  pointer-events: none;
+}
+.oj-topic-bar {
+  border-radius: 1px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32);
+}
+.oj-topic-bar.tone-cyan,
+.oj-topic-bar.tone-teal,
+.oj-topic-bar.tone-indigo,
+.oj-topic-bar.tone-violet,
+.oj-topic-bar.tone-rose {
+  background: #3a8a50 !important;
+}
+.oj-topic-row:nth-child(2) .oj-topic-bar[class*="tone-"] { opacity: .88; }
+.oj-topic-row:nth-child(3) .oj-topic-bar[class*="tone-"] { opacity: .76; }
+.oj-topic-row:nth-child(4) .oj-topic-bar[class*="tone-"] { opacity: .66; }
+.oj-topic-row:nth-child(5) .oj-topic-bar[class*="tone-"] { opacity: .56; }
+
+/* Luogu Activity Heatmap -> Moss Leaf Gradient */
+.oj-heat-cell {
+  border-radius: 1px !important;
+}
+.oj-heat-cell.lv-0 { background: rgba(94, 80, 64, .12) !important; }
+.oj-heat-cell.lv-1 { background: #b8dfc0 !important; }
+.oj-heat-cell.lv-2 { background: #7cc38d !important; }
+.oj-heat-cell.lv-3 { background: #469b5e !important; }
+.oj-heat-cell.lv-4 { background: #266c3e !important; }
+
+/* Personal Stack -> Clean Shared-Hairline Crafting Grid (Eliminates Box-in-Box Clutter) */
+.stack-grid {
+  gap: 0 !important;
+  border-top: 1px solid var(--folio-hairline);
+  border-left: 1px solid var(--folio-hairline);
+}
+.stack-chip,
+.stack-chip.is-primary {
+  margin: 0 !important;
+  padding: 8px 9px !important;
+  border-radius: 0 !important;
+  background: rgba(242, 238, 228, .45) !important;
+  border: 0 !important;
+  border-right: 1px solid var(--folio-hairline) !important;
+  border-bottom: 1px solid var(--folio-hairline) !important;
+  box-shadow: none !important;
+  color: var(--folio-muted) !important;
+}
+.stack-chip.is-primary {
+  color: var(--folio-ink) !important;
+  background: rgba(235, 228, 212, .56) !important;
+}
+.stack-chip:hover {
+  background: rgba(45, 122, 77, .09) !important;
+  color: var(--folio-accent) !important;
+}
+
+/* Categories & Quiet Recessed Tag Chips */
+.content-category-list > a:hover,
+.content-category-list > a:nth-child(even):hover {
+  background: rgba(45, 122, 77, .07);
+}
+.content-tag-cloud > a,
+.content-tag-cloud > a:nth-child(3n + 2),
+.content-tag-cloud > a:nth-child(3n) {
+  border-radius: var(--mc-radius) !important;
+  background: transparent !important;
+  border: 1px solid rgba(94, 80, 64, .22) !important;
+  color: var(--folio-muted) !important;
+}
+.content-tag-cloud > a:hover,
+.content-tag-cloud > a:nth-child(3n + 2):hover,
+.content-tag-cloud > a:nth-child(3n):hover {
+  background: rgba(45, 122, 77, .09) !important;
+  border-color: rgba(45, 122, 77, .42) !important;
+  color: var(--folio-accent) !important;
+}
+
+/* 5. Archive Page (/journal.html) */
+.journal-archive-heading {
+  border-radius: var(--mc-radius) var(--mc-radius) 0 0 !important;
+  border: var(--mc-oak-border) !important;
+  border-bottom: 0 !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: inset 2px 2px 0 rgba(255, 254, 250, .86), inset -2px 0 0 rgba(102, 86, 66, .14) !important;
+}
+.journal-archive .journal-filter {
+  border-radius: 0 0 var(--mc-radius) var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  border-top: 1px solid var(--folio-hairline) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: inset 2px 0 0 rgba(255, 254, 250, .86), inset -2px -2px 0 rgba(102, 86, 66, .14), 0 3px 0 rgba(46, 37, 26, .24) !important;
+}
+.journal-archive .journal-selected-tag,
+.journal-archive > .cms-muted,
+.journal-archive > .cms-error {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+
+/* 6. Long-Article Reading Page (/post.html) & Taxonomy Pages */
+.article-main,
+.reading-page.content-taxonomy-page {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-reading-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+/* Clean Editorial Book Deck (No Tinted SaaS Callout Box) */
+.article-header .reading-excerpt {
+  border: 0 !important;
+  border-left: 2px solid rgba(45, 122, 77, .48) !important;
+  background: transparent !important;
+  padding: 2px 0 2px 14px !important;
+  border-radius: 0 !important;
+  color: var(--folio-muted) !important;
+}
+.article-prose .reading-body {
+  color: var(--folio-ink) !important;
+}
+.article-prose .reading-body > h3 {
+  color: #342b21 !important;
+}
+.article-prose .reading-body a {
+  color: var(--folio-accent);
+}
+.article-prose .reading-body blockquote {
+  border-left: 2.5px solid rgba(45, 122, 77, .52) !important;
+  border-radius: 0 !important;
+  background: rgba(232, 226, 212, .38) !important;
+  color: var(--folio-muted) !important;
+}
+.reading-body :not(pre) > code,
+.managed-page :not(pre) > code {
+  border-radius: var(--mc-radius);
+  color: #215938 !important;
+  background: rgba(45, 122, 77, .08) !important;
+  border: 1px solid rgba(45, 122, 77, .18) !important;
+}
+.table-scroll {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(94, 80, 64, .24) !important;
+  background: #f8f6f0 !important;
+}
+.article-prose .reading-body .table-scroll th,
+.table-scroll th {
+  color: var(--folio-ink) !important;
+  background: #eeeae0 !important;
+  border-bottom-color: rgba(94, 80, 64, .22) !important;
+}
+.article-prose .reading-body .table-scroll td,
+.table-scroll td {
+  color: #332a20 !important;
+  border-top-color: var(--folio-hairline) !important;
+}
+.article-prose .reading-body .table-scroll tbody tr:nth-child(even) {
+  background: rgba(232, 226, 212, .24) !important;
+}
+.article-prose .reading-body .table-scroll tbody tr:hover {
+  background: rgba(45, 122, 77, .06) !important;
+}
+.code-block {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(94, 80, 64, .24) !important;
+  background: var(--mc-code-bg) !important;
+}
+.code-block-head {
+  background: var(--mc-code-head) !important;
+  border-bottom-color: rgba(94, 80, 64, .18) !important;
+}
+.code-copy-btn {
+  border-radius: var(--mc-radius);
+}
+.code-copy-btn:hover {
+  color: var(--folio-accent);
+}
+.article-toc-card {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-toc-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.article-toc-card li > a,
+.article-toc-mobile li > a {
+  border-radius: 0 !important;
+}
+.article-toc-card li > a:hover,
+.article-toc-mobile li > a:hover {
+  background: rgba(45, 122, 77, .07) !important;
+}
+.article-toc-card li > a.is-active,
+.article-toc-mobile li > a.is-active {
+  background: rgba(45, 122, 77, .11) !important;
+}
+.article-toc-mobile {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(94, 80, 64, .30) !important;
+  background: rgba(244, 240, 232, .92) !important;
+}
+.reading-tags > a,
+.reading-tags > a:nth-child(3n + 2),
+.reading-tags > a:nth-child(3n) {
+  border-radius: var(--mc-radius) !important;
+  background: transparent !important;
+  border-color: rgba(94, 80, 64, .22) !important;
+}
+.reading-tags > a:hover,
+.reading-tags > a:nth-child(3n + 2):hover,
+.reading-tags > a:nth-child(3n):hover {
+  background: rgba(45, 122, 77, .09) !important;
+  border-color: rgba(45, 122, 77, .42) !important;
+}
+
+/* 7. Built-In Pages (/about.html, /codeforces.html, /luogu.html) */
+.oj-hero-cta,
+.managed-action-pill {
+  border-radius: var(--mc-radius) !important;
+  border-color: rgba(94, 80, 64, .28) !important;
+  background: transparent !important;
+  color: var(--folio-ink) !important;
+}
+.oj-hero-cta:hover,
+.managed-action-pill:hover {
+  border-color: var(--folio-accent) !important;
+  background: rgba(45, 122, 77, .08) !important;
+  color: var(--folio-accent) !important;
+}
+.rating-widget,
+.luogu-insight-card,
+.submission-card {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(94, 80, 64, .22) !important;
+  background: rgba(238, 234, 224, .56) !important;
+  box-shadow: inset 1px 1px 0 rgba(255, 254, 250, .72) !important;
+}
+.rating-tier-pill {
+  border-radius: var(--mc-radius) !important;
+  background: #f8f6f0 !important;
+  border: 1px solid rgba(94, 80, 64, .24) !important;
+  color: var(--cf-tier, var(--folio-accent)) !important;
+}
+.contest-selected {
+  border-radius: var(--mc-radius) !important;
+  border: 1px solid rgba(94, 80, 64, .20) !important;
+  background: rgba(248, 246, 240, .86) !important;
+}
+.contest-meta-line {
+  color: var(--folio-muted) !important;
+}
+.contest-delta-pill {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(45, 122, 77, .12) !important;
+  color: #215e3a !important;
+}
+.contest-delta-pill.negative {
+  background: rgba(176, 68, 62, .12) !important;
+  color: #93322e !important;
+}
+.contest-history-details {
+  border-top-color: var(--folio-hairline) !important;
+}
+.contest-history-details > summary {
+  color: var(--folio-muted) !important;
+}
+.contest-history-details > summary:hover {
+  color: var(--folio-accent) !important;
+}
+.contest-list > a {
+  border-radius: var(--mc-radius) !important;
+}
+.contest-list > a:hover {
+  background: rgba(45, 122, 77, .07) !important;
+}
+.contest-list-delta {
+  color: var(--folio-accent) !important;
+}
+.contest-list-delta.negative {
+  color: #93322e !important;
+}
+.submission-card .submission-list > a {
+  border-bottom-color: var(--folio-hairline) !important;
+}
+.submission-card .submission-verdict {
+  border-radius: var(--mc-radius) !important;
+}
+.submission-card .submission-verdict.is-ac {
+  background: rgba(45, 122, 77, .12) !important;
+  color: #215e3a !important;
+}
+.submission-card .submission-verdict.is-wa {
+  background: rgba(176, 68, 62, .12) !important;
+  color: #93322e !important;
+}
+.submission-card .submission-verdict.is-tle {
+  background: rgba(153, 104, 34, .14) !important;
+  color: var(--folio-warm) !important;
+}
+.submission-problem b {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(45, 122, 77, .10) !important;
+  color: var(--folio-accent) !important;
+}
+.luogu-stacked-bar {
+  border-radius: 1px !important;
+}
+.luogu-dist-item {
+  border-radius: var(--mc-radius) !important;
+}
+.luogu-dist-item:hover,
+.submission-card .submission-list > a:hover,
+.archive-row:not(.archive-head):hover,
+.luogu-problems.is-rich > a:hover {
+  background: rgba(45, 122, 77, .06) !important;
+}
+.archive-search,
+.archive-controls select {
+  border-radius: var(--mc-radius) !important;
+  background: #f8f6f0 !important;
+  border: var(--mc-slot-border) !important;
+  box-shadow: var(--mc-slot-shadow) !important;
+  color: var(--folio-ink) !important;
+}
+.archive-topics button,
+.luogu-diff-chip {
+  border-radius: var(--mc-radius) !important;
+  background: transparent !important;
+  border-color: rgba(94, 80, 64, .22) !important;
+}
+.archive-topics button:hover,
+.luogu-diff-chip:hover {
+  background: rgba(45, 122, 77, .08) !important;
+}
+.archive-topics button.active,
+.luogu-diff-chip.active {
+  background: rgba(45, 122, 77, .12) !important;
+  border-color: rgba(45, 122, 77, .48) !important;
+}
+.about-hero-avatar img {
+  border-radius: var(--mc-radius) !important;
+  border: 2px solid #6b5b49 !important;
+}
+.about-stack-item {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(242, 238, 228, .55) !important;
+  border: 1px solid rgba(94, 80, 64, .22) !important;
+  box-shadow: none !important;
+}
+.about-stack-item.is-primary {
+  border-color: rgba(153, 104, 34, .44) !important;
+}
+.about-stack-item.is-link:hover {
+  border-color: var(--folio-accent) !important;
+  background: rgba(45, 122, 77, .07) !important;
+}
+
+/* 8. Admin Workspace (/admin.html) Fully Synced to De-AI Birch-Stone Theme */
+.cms-card-admin .cms-primary,
+.cms-edit-dialog .cms-primary,
+.cms-studio-bar-right .cms-primary,
+.cms-nav-edit-dialog .cms-primary {
+  background: var(--folio-accent) !important;
+  color: #fffdf8 !important;
+  border: 2px solid #1c5434 !important;
+  border-radius: var(--mc-radius) !important;
+  box-shadow: var(--mc-btn-shadow) !important;
+  font-weight: 600;
+}
+.cms-card-admin .cms-primary:hover:not(:disabled),
+.cms-edit-dialog .cms-primary:hover:not(:disabled),
+.cms-studio-bar-right .cms-primary:hover:not(:disabled),
+.cms-nav-edit-dialog .cms-primary:hover:not(:disabled) {
+  background: var(--folio-accent-hover) !important;
+}
+.cms-card-admin .cms-primary:active:not(:disabled),
+.cms-edit-dialog .cms-primary:active:not(:disabled),
+.cms-studio-bar-right .cms-primary:active:not(:disabled),
+.cms-nav-edit-dialog .cms-primary:active:not(:disabled) {
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .24), inset -2px -2px 0 rgba(255, 255, 255, .14) !important;
+}
+
+.cms-card-admin > .cms-heading,
+.cms-card-admin .cms-login,
+.cms-card-admin .cms-nav-library-heading,
+.cms-card-admin .cms-nav-live-preview,
+.cms-card-admin .cms-library-empty,
+.cms-card-admin .cms-pagination {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.cms-card-admin > .cms-section-tabs {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border-subtle) !important;
+  background: rgba(244, 240, 232, .90) !important;
+  box-shadow: var(--mc-bevel-quiet) !important;
+}
+.cms-card-admin .cms-login {
+  background: var(--folio-reading-surface) !important;
+}
+.cms-card-admin .cms-library-toolbar {
+  border-radius: var(--mc-radius) var(--mc-radius) 0 0 !important;
+  border: var(--mc-oak-border) !important;
+  border-bottom: 0 !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: inset 2px 2px 0 rgba(255, 254, 250, .86), inset -2px 0 0 rgba(102, 86, 66, .14) !important;
+}
+.cms-card-admin .cms-library-filters {
+  border-radius: 0 0 var(--mc-radius) var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  border-top: 1px solid var(--folio-hairline) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: inset 2px 0 0 rgba(255, 254, 250, .86), inset -2px -2px 0 rgba(102, 86, 66, .14), 0 3px 0 rgba(46, 37, 26, .24) !important;
+}
+.cms-card-admin .cms-admin-post,
+.cms-card-admin .cms-admin-post:nth-child(3n + 2),
+.cms-card-admin .cms-nav-card,
+.cms-card-admin .cms-nav-card:nth-child(3n + 2) {
+  position: relative;
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-card-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.cms-card-admin .cms-admin-post:hover,
+.cms-card-admin .cms-nav-card:hover {
+  background: var(--folio-reading-surface) !important;
+  border-color: rgba(74, 62, 48, .66) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.cms-card-admin .cms-admin-post.is-pinned {
+  background: var(--folio-card-pinned-surface) !important;
+  border-color: rgba(132, 98, 46, .56) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.cms-card-admin .cms-admin-post.is-pinned::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  background: linear-gradient(135deg, #b8822d 0%, #b8822d 50%, transparent 51%);
+  pointer-events: none;
+  z-index: 2;
+}
+.cms-card-admin .cms-admin-post .cms-content-card {
+  border-radius: var(--mc-radius) !important;
+}
+.cms-card-admin .cms-create-card {
+  border-radius: var(--mc-radius) !important;
+  border: 2px dashed rgba(94, 80, 64, .38) !important;
+  background: rgba(246, 243, 236, .78) !important;
+  box-shadow: var(--mc-bevel-quiet) !important;
+}
+.cms-card-admin .cms-create-card:hover {
+  border-color: var(--folio-accent) !important;
+  background: var(--folio-reading-surface) !important;
+}
+.cms-card-admin .cms-create-plus {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(45, 122, 77, .11) !important;
+  color: var(--folio-accent) !important;
+}
+.cms-card-admin .cms-library-actions .cms-search input,
+.cms-card-admin .cms-login input[type="password"] {
+  border-radius: var(--mc-radius) !important;
+  background: #f8f6f0 !important;
+  border: var(--mc-slot-border) !important;
+  box-shadow: var(--mc-slot-shadow) !important;
+  color: var(--folio-ink) !important;
+}
+.cms-card-admin .cms-library-actions .cms-search input:focus,
+.cms-card-admin .cms-login input[type="password"]:focus {
+  border-color: var(--folio-accent) !important;
+  box-shadow: 0 0 0 2px rgba(45, 122, 77, .13) !important;
+}
+.cms-card-admin .cms-notification {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(237, 246, 239, .96) !important;
+  border: 1.5px solid rgba(45, 122, 77, .36) !important;
+  color: #1f5c38 !important;
+}
+.cms-card-admin .cms-notification.cms-error {
+  background: rgba(252, 241, 239, .96) !important;
+  border-color: rgba(176, 68, 62, .36) !important;
+  color: #93322e !important;
+}
+.cms-card-admin .cms-card-grip {
+  border-radius: var(--mc-radius);
+}
+.cms-card-admin .cms-card-grip:hover {
+  background: rgba(45, 122, 77, .09);
+}
+.cms-card-admin .cms-card-drag-ghost {
+  border-radius: var(--mc-radius);
+  background: var(--folio-reading-surface);
+  border-color: var(--folio-accent);
+}
+.cms-card-admin .cms-admin-post.is-drop-before:after,
+.cms-card-admin .cms-admin-post.is-drop-after:after,
+.cms-card-admin .cms-nav-card.is-drop-before:after,
+.cms-card-admin .cms-nav-card.is-drop-after:after {
+  border-radius: 1px;
+  background: var(--folio-accent);
+  box-shadow: 0 0 0 3px rgba(45, 122, 77, .16);
+}
+
+/* Writing Studio & Stack Editor Modals */
+.cms-studio-dialog,
+.cms-nav-edit-dialog {
+  border-radius: var(--mc-radius) !important;
+  border: 2px solid #6b5b49 !important;
+  background: #f8f6f0 !important;
+  box-shadow: inset 2px 2px 0 rgba(255, 254, 250, .88), 0 4px 0 rgba(38, 29, 20, .35), 0 24px 64px rgba(18, 13, 8, .36) !important;
+}
+.cms-studio-bar,
+.cms-studio-foot,
+.cms-nav-edit-body,
+.cms-nav-edit-footer {
+  background: #f0ece2 !important;
+  border-color: rgba(94, 80, 64, .20) !important;
+}
+.cms-nav-edit-footer {
+  box-shadow: 0 20px 0 #f0ece2 !important;
+}
+.cms-status-pill {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(94, 80, 64, .09) !important;
+  color: var(--folio-muted) !important;
+}
+.cms-status-pill.is-published {
+  background: rgba(45, 122, 77, .12) !important;
+  color: var(--folio-accent) !important;
+}
+.cms-status-pill.is-dirty {
+  background: rgba(153, 104, 34, .14) !important;
+  color: var(--folio-warm) !important;
+}
+.cms-status-pill.is-trash {
+  background: rgba(176, 68, 62, .12) !important;
+  color: #93322e !important;
+}
+.cms-card-status.published {
+  color: var(--folio-accent) !important;
+}
+.cms-card-status.trash {
+  color: #93322e !important;
+}
+.cms-secondary-btn,
+.cms-studio-bar-right .cms-dialog-close {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(94, 80, 64, .30) !important;
+  background: #f8f6f0 !important;
+  color: var(--folio-muted) !important;
+}
+.cms-secondary-btn:hover:not(:disabled),
+.cms-studio-bar-right .cms-dialog-close:hover {
+  border-color: var(--folio-accent) !important;
+  color: var(--folio-ink) !important;
+}
+.cms-meta-field input,
+.cms-nav-edit-body .cms-field input,
+.cms-nav-edit-body .cms-field textarea,
+.cms-nav-edit-body .cms-field select,
+.cms-extra-content textarea {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-slot-border) !important;
+  background: #fffefb !important;
+  color: var(--folio-ink) !important;
+}
+.cms-meta-field input:focus,
+.cms-nav-edit-body .cms-field input:focus,
+.cms-nav-edit-body .cms-field textarea:focus,
+.cms-nav-edit-body .cms-field select:focus,
+.cms-extra-content textarea:focus {
+  border-color: var(--folio-accent) !important;
+  box-shadow: 0 0 0 2px rgba(45, 122, 77, .13) !important;
+}
+.cms-pin-compact,
+.cms-pin-setting {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(153, 104, 34, .32) !important;
+  background: rgba(244, 236, 218, .66) !important;
+}
+.cms-pin-compact:hover {
+  border-color: rgba(153, 104, 34, .54) !important;
+  background: rgba(244, 234, 212, .90) !important;
+}
+.cms-pin-compact input[type="checkbox"],
+.cms-pin-setting input {
+  border-radius: 2px !important;
+  background: rgba(94, 80, 64, .22) !important;
+}
+.cms-pin-compact input[type="checkbox"]:after,
+.cms-pin-setting input:after {
+  border-radius: 1px !important;
+}
+.cms-pin-compact input[type="checkbox"]:checked,
+.cms-pin-setting input:checked {
+  background: var(--folio-warm) !important;
+  border-color: var(--folio-warm) !important;
+}
+.cms-tag-preview > span,
+.cms-tag-preview > span:nth-child(3n + 2),
+.cms-tag-preview > span:nth-child(3n) {
+  border-radius: var(--mc-radius) !important;
+  background: transparent !important;
+  border-color: rgba(94, 80, 64, .22) !important;
+  color: var(--folio-muted) !important;
+}
+.cms-extra-panel {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(94, 80, 64, .22) !important;
+  background: rgba(238, 234, 224, .64) !important;
+}
+.cms-extra-badges em {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(45, 122, 77, .11) !important;
+  color: var(--folio-accent) !important;
+}
+.cms-composer {
+  border-radius: var(--mc-radius) !important;
+  border: 1.5px solid rgba(94, 80, 64, .26) !important;
+  background: #fffefb !important;
+}
+.cms-composer:focus-within {
+  border-color: var(--folio-accent) !important;
+  box-shadow: 0 0 0 2px rgba(45, 122, 77, .12) !important;
+}
+.cms-composer-bar {
+  background: #efeae0 !important;
+  border-bottom-color: rgba(94, 80, 64, .18) !important;
+}
+.cms-composer-tools button {
+  border-radius: var(--mc-radius);
+  color: var(--folio-muted);
+}
+.cms-composer-tools button:hover,
+.cms-composer-tools button.is-active {
+  color: var(--folio-accent) !important;
+  background: rgba(45, 122, 77, .11) !important;
+}
+.cms-mode-switch {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(94, 80, 64, .09) !important;
+  border: 1px solid rgba(94, 80, 64, .18) !important;
+}
+.cms-mode-switch button {
+  border-radius: 1px !important;
+}
+.cms-mode-switch button.active {
+  background: #fffefb !important;
+  color: var(--folio-accent) !important;
+}
+.cms-foot-kbd {
+  border-radius: var(--mc-radius) !important;
+  border-color: rgba(94, 80, 64, .22) !important;
+  background: rgba(255, 254, 250, .82) !important;
+}
+.cms-page-note,
+.cms-edit-dialog .cms-page-note {
+  border-radius: var(--mc-radius) !important;
+  background: rgba(45, 122, 77, .08) !important;
+  border: 1px solid rgba(45, 122, 77, .22) !important;
+  color: #265237 !important;
+}
+.cms-confirm {
+  border-radius: var(--mc-radius) !important;
+  background: #f0ece2 !important;
+  border: 1.5px solid rgba(153, 104, 34, .36) !important;
+}
+.cms-danger {
+  border-radius: var(--mc-radius) !important;
+  background: #a83c36 !important;
+  border: 2px solid #762621 !important;
+  box-shadow: var(--mc-btn-shadow) !important;
+}
+
+/* Warm Skeleton Shimmer, Spruce-Stone TOC Scrollbar, Deep Ink Bold & Delta Badge */
+.article-loading {
+  border-radius: var(--mc-radius) !important;
+  border: var(--mc-oak-border) !important;
+  background: var(--folio-reading-surface) !important;
+  box-shadow: var(--mc-bevel) !important;
+}
+.skeleton-bar {
+  border-radius: var(--mc-radius) !important;
+  background: linear-gradient(
+    90deg,
+    rgba(94, 80, 64, .08) 25%,
+    rgba(94, 80, 64, .16) 50%,
+    rgba(94, 80, 64, .08) 75%
+  ) !important;
+  background-size: 220% 100% !important;
+}
+.article-prose .reading-body strong,
+.managed-page strong {
+  color: #1c1610;
+}
+.article-toc-card ol {
+  scrollbar-color: rgba(94, 80, 64, .32) transparent;
+}
+.article-toc-card ol::-webkit-scrollbar-thumb {
+  background: rgba(94, 80, 64, .28) !important;
+  border-radius: 2px !important;
+}
+.article-toc-card ol::-webkit-scrollbar-thumb:hover {
+  background: rgba(94, 80, 64, .48) !important;
+}
+.rating-delta {
+  border-radius: var(--mc-radius) !important;
+}
+.rating-delta.up {
+  background: rgba(45, 122, 77, .12) !important;
+  color: #215e3a !important;
+}
+
+/* Mobile Overrides Preserve 2px Voxel Corners */
+@media (max-width: 820px) {
+  .VPNavBar .container {
+    border-radius: var(--mc-radius) !important;
+  }
+}
+@media (max-width: 680px) {
+  .article-main {
+    border-radius: var(--mc-radius) !important;
+  }
+}

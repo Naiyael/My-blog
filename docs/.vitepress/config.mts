@@ -76,7 +76,7 @@ export default defineConfig({
   head: [
     ['link', { rel: 'preload', as: 'image', href: '/images/mc-scene-poster.jpg', fetchpriority: 'high' }],
     ['link', { rel: 'icon', type: 'image/jpeg', href: '/images/avatar.jpg' }],
-    ['meta', { name: 'theme-color', content: '#e8f5f9' }],
+    ['meta', { name: 'theme-color', content: '#f6f3ec' }],
     ['meta', { property: 'og:image', content: 'https://naiyael.com/images/avatar.jpg' }],
   ],
   markdown: { lineNumbers: true, image: { lazyLoading: true } },

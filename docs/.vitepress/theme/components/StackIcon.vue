@@ -108,7 +108,7 @@ const imageSrc = computed(() => {
   <svg
     v-else-if="preset?.kind === 'database'"
     class="stack-icon-svg"
-    :style="{ color: '#0d7e92' }"
+    :style="{ color: 'var(--folio-accent, #2d7a4d)' }"
     viewBox="0 0 16 16"
     fill="none"
     stroke="currentColor"
