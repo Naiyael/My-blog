@@ -7,7 +7,7 @@ const props=defineProps({category:{type:String,default:''},home:{type:Boolean,de
 const router=useRouter();
 const posts=ref([]),total=ref(0),page=ref(1),loading=ref(true),error=ref(''),category=ref(props.category),tag=ref('');
 const {state:taxonomy}=useContentStats();
-const categoryOptions=computed(()=>[...new Set(['article','solution','daily',...(taxonomy.data?.categories||[]).map(c=>c.key),category.value].filter(Boolean))]);
+const categoryOptions=computed(()=>[...new Set(['solution','daily',...(taxonomy.data?.categories||[]).map(c=>c.key),category.value].filter(key=>key&&key!=='article'&&categoryLabel(key)!=='文章'))]);
 const postLink=post=>post.pageKey?`/${post.pageKey}.html`:`/post.html?id=${post.id}`;
 let sequence=0,mounted=false,previousRouteHook,routeHook;
 async function load(){const seq=++sequence;loading.value=true;error.value='';try{const params=new URLSearchParams({page:String(page.value),category:category.value,tag:tag.value});const d=await api('/api/posts?'+params);if(seq!==sequence)return;posts.value=d.posts;total.value=d.total;}catch(e){if(seq===sequence)error.value=e.message;}finally{if(seq===sequence)loading.value=false;}}
