@@ -1,8 +1,9 @@
 <script setup>
 import { computed } from 'vue';
-import { usePlatform } from './platform-state';
+import { usePlatform, useLuoguActiveGroup } from './platform-state';
 
 const { data } = usePlatform('luogu');
+const activeGroup = useLuoguActiveGroup();
 
 const groups = computed(() => {
   const raw = Array.isArray(data.value.groups) ? data.value.groups : [];
@@ -58,7 +59,15 @@ const heatmap = computed(() => {
 });
 
 function pickGroup(name) {
-  window.dispatchEvent(new CustomEvent('luogu-filter-group', { detail: name }));
+  const next = activeGroup.value === name ? '' : name;
+  activeGroup.value = next;
+  if (next && typeof document !== 'undefined') {
+    const target = document.getElementById('problems');
+    if (target) {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+  }
 }
 </script>
 
@@ -66,21 +75,32 @@ function pickGroup(name) {
 <div class="luogu-insights-grid" v-if="groups.length || heatmap">
   <section v-if="groups.length" class="luogu-insight-card">
     <header>
-      <h3>难度分布</h3>
+      <h2 class="luogu-insight-heading">难度分布</h2>
       <span>点击筛选题库</span>
     </header>
-    <div class="luogu-stacked-bar" aria-hidden="true">
+    <div class="luogu-stacked-bar" role="group" aria-label="按难度筛选洛谷题库">
       <button
         v-for="g in groups"
         :key="g.name"
         type="button"
+        :class="{ active: activeGroup === g.name }"
         :style="{ flex: g.count, background: g.color }"
+        :aria-pressed="activeGroup === g.name"
+        :aria-label="`${g.name}：${g.count} 题 (${g.pct}%)，点击筛选`"
         :title="`${g.name}：${g.count} 题 (${g.pct}%)`"
         @click="pickGroup(g.name)"
       ></button>
     </div>
-    <div class="luogu-dist-list">
-      <button v-for="g in groups" :key="g.name" type="button" class="luogu-dist-item" @click="pickGroup(g.name)">
+    <div class="luogu-dist-list" role="group" aria-label="洛谷难度题数分布">
+      <button
+        v-for="g in groups"
+        :key="g.name"
+        type="button"
+        class="luogu-dist-item"
+        :class="{ active: activeGroup === g.name }"
+        :aria-pressed="activeGroup === g.name"
+        @click="pickGroup(g.name)"
+      >
         <i :style="{ background: g.color }" aria-hidden="true"></i>
         <span>{{ g.name }}</span>
         <b>{{ g.count }}</b>
@@ -91,7 +111,7 @@ function pickGroup(name) {
 
   <section v-if="heatmap" class="luogu-insight-card">
     <header>
-      <h3>刷题活跃</h3>
+      <h2 class="luogu-insight-heading">刷题活跃</h2>
       <span>{{ heatmap.range }}</span>
     </header>
     <div class="luogu-wide-heatmap" role="img" :aria-label="`洛谷 ${heatmap.range} 活跃 ${heatmap.activeDays} 天，共 ${heatmap.total} 题`">
@@ -112,3 +132,15 @@ function pickGroup(name) {
   </section>
 </div>
 </template>
+<style scoped>
+.luogu-insight-heading {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font-size: 14.5px !important;
+  line-height: 1.4 !important;
+  font-weight: 650;
+  letter-spacing: normal;
+  color: var(--folio-ink, #231d16);
+}
+</style>

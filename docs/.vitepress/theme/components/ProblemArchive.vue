@@ -1,12 +1,23 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { usePlatform } from './platform-state';
+import { usePlatform, useLuoguActiveGroup } from './platform-state';
 
 const props = defineProps({ platform: { type: String, default: 'cf' } });
 const { data } = usePlatform(props.platform);
+const luoguActiveGroup = useLuoguActiveGroup();
 const cf = computed(() => (props.platform === 'cf' ? data.value : { tags: {}, problems: [] }));
 const groups = computed(() => (props.platform === 'luogu' ? data.value.groups : []));
-const query = ref(''), selected = ref(''), page = ref(1);
+const query = ref('');
+const localSelected = ref('');
+const selected = computed({
+  get: () => (props.platform === 'luogu' ? luoguActiveGroup.value : localSelected.value),
+  set: (val) => {
+    if (props.platform === 'luogu') luoguActiveGroup.value = val;
+    else localSelected.value = val;
+  },
+});
+const sortBy = ref('default');
+const page = ref(1);
 const widgetRef = ref(null);
 
 const labels = {
@@ -34,32 +45,57 @@ function cfDiffTier(rating) {
   return 'newbie';
 }
 
-const filtered = computed(() =>
-  props.platform === 'cf'
-    ? cf.value.problems.filter(
-        (p) =>
-          (!selected.value || p.tags.includes(selected.value)) &&
-          `${p.id} ${p.name} ${p.tags.join(' ')} ${p.tags.map((t) => labels[t] || t).join(' ')}`
-            .toLowerCase()
-            .includes(query.value.trim().toLowerCase())
-      )
-    : data.value.problems.filter(
-        (p) =>
-          (!selected.value || p.group === selected.value) &&
-          `${p.id} ${p.name}`.toLowerCase().includes(query.value.trim().toLowerCase())
-      )
-);
+const filtered = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  const list =
+    props.platform === 'cf'
+      ? cf.value.problems.filter(
+          (p) =>
+            (!selected.value || p.tags.includes(selected.value)) &&
+            `${p.id} ${p.name} ${p.tags.join(' ')} ${p.tags.map((t) => labels[t] || t).join(' ')}`
+              .toLowerCase()
+              .includes(q)
+        )
+      : data.value.problems.filter(
+          (p) =>
+            (!selected.value || p.group === selected.value) &&
+            `${p.id} ${p.name}`.toLowerCase().includes(q)
+        );
+  if (sortBy.value === 'default') return list;
+  const sorted = [...list];
+  if (props.platform === 'cf') {
+    if (sortBy.value === 'diff-asc') {
+      sorted.sort((a, b) => (Number(a.rating) || 99999) - (Number(b.rating) || 99999));
+    } else if (sortBy.value === 'recent') {
+      sorted.sort(
+        (a, b) =>
+          String(b.date || '').localeCompare(String(a.date || '')) ||
+          (Number(b.submissionId) || 0) - (Number(a.submissionId) || 0)
+      );
+    }
+  } else if (sortBy.value === 'diff-desc') {
+    sorted.sort((a, b) => (Number(b.difficulty) || 0) - (Number(a.difficulty) || 0));
+  } else if (sortBy.value === 'diff-asc') {
+    sorted.sort((a, b) => (Number(a.difficulty) || 0) - (Number(b.difficulty) || 0));
+  }
+  return sorted;
+});
 
 const size = computed(() => (props.platform === 'cf' ? 12 : 24));
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / size.value)));
 const visible = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value));
-watch([query, selected], () => (page.value = 1));
+watch([query, selected, sortBy], () => (page.value = 1));
 watch(totalPages, (n) => { if (page.value > n) page.value = n; });
 const reset = () => { query.value = ''; selected.value = ''; };
 const url = (p) =>
   props.platform === 'cf'
     ? `https://codeforces.com/${p.gym ? 'gym' : 'contest'}/${p.contestId}/problem/${p.index}`
     : `https://www.luogu.com.cn/problem/${p.id}`;
+
+function scrollToWidget() {
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  widgetRef.value?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+}
 
 function syncFromUrl() {
   if (typeof window === 'undefined') return;
@@ -69,7 +105,7 @@ function syncFromUrl() {
     if (tagParam && tagOptions.includes(tagParam)) {
       selected.value = tagParam;
       if (window.location.hash === '#problems') {
-        requestAnimationFrame(() => widgetRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        requestAnimationFrame(scrollToWidget);
       }
     }
   } else if (props.platform === 'luogu') {
@@ -77,8 +113,10 @@ function syncFromUrl() {
     if (groupParam && groups.value.some((g) => g.name === groupParam)) {
       selected.value = groupParam;
       if (window.location.hash === '#problems') {
-        requestAnimationFrame(() => widgetRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        requestAnimationFrame(scrollToWidget);
       }
+    } else {
+      luoguActiveGroup.value = '';
     }
   }
 }
@@ -86,7 +124,7 @@ function syncFromUrl() {
 function onLuoguFilterGroup(e) {
   if (props.platform === 'luogu' && typeof e.detail === 'string') {
     selected.value = selected.value === e.detail ? '' : e.detail;
-    widgetRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToWidget();
   }
 }
 
@@ -97,6 +135,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('luogu-filter-group', onLuoguFilterGroup);
+  if (props.platform === 'luogu') luoguActiveGroup.value = '';
 });
 </script>
 
@@ -106,7 +145,7 @@ onUnmounted(() => {
     <label class="archive-search">
       <svg class="archive-search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.25" cy="7.25" r="4.75"/><path d="m13.5 13.5-2.8-2.8"/></svg>
       <input v-model="query" :aria-label="platform==='cf'?'搜索 Codeforces 题目':'搜索洛谷题号或题名'" :placeholder="platform==='cf'?'搜索题号、题名或算法标签…':'搜索题号或题目名称，如 P1196、并查集…'">
-      <button v-if="query" class="archive-clear-btn" @click="query=''" aria-label="清除搜索">
+      <button v-if="query" type="button" class="archive-clear-btn" @click="query=''" aria-label="清除搜索">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
       </button>
     </label>
@@ -119,18 +158,31 @@ onUnmounted(() => {
         <option v-for="g in groups" :key="g.name" :value="g.name">{{ g.name }} · {{ g.ids.length }}</option>
       </template>
     </select>
+    <select v-model="sortBy" aria-label="排序方式">
+      <template v-if="platform==='cf'">
+        <option value="default">难度从高到低</option>
+        <option value="diff-asc">难度从低到高</option>
+        <option value="recent">最近通过</option>
+      </template>
+      <template v-else>
+        <option value="default">按题号排序</option>
+        <option value="diff-desc">难度从高到低</option>
+        <option value="diff-asc">难度从低到高</option>
+      </template>
+    </select>
   </div>
 
-  <div v-if="platform==='cf'" class="archive-topics">
-    <button v-for="tag in tagOptions.slice(0, 7)" :key="tag" :class="{ active: selected === tag }" @click="selected = selected === tag ? '' : tag">{{ labels[tag] }} <span>{{ cf.tags[tag] || 0 }}</span></button>
+  <div v-if="platform==='cf'" class="archive-topics" role="group" aria-label="按常用算法筛选">
+    <button v-for="tag in tagOptions.slice(0, 7)" :key="tag" type="button" :class="{ active: selected === tag }" :aria-pressed="selected === tag" @click="selected = selected === tag ? '' : tag">{{ labels[tag] }} <span>{{ cf.tags[tag] || 0 }}</span></button>
   </div>
-  <div v-else class="luogu-legend is-interactive">
+  <div v-else class="luogu-legend is-interactive" role="group" aria-label="按洛谷难度筛选">
     <button
       v-for="g in groups"
       :key="g.name"
       type="button"
       class="luogu-diff-chip"
       :class="{ active: selected === g.name }"
+      :aria-pressed="selected === g.name"
       :style="{ '--difficulty': g.color }"
       @click="selected = selected === g.name ? '' : g.name"
     >
@@ -179,14 +231,14 @@ onUnmounted(() => {
       </a>
     </div>
   </template>
-  <div class="archive-empty" v-else><p>没有匹配的题目。</p><button @click="reset">清除筛选</button></div>
+  <div class="archive-empty" v-else><p>没有匹配的题目。</p><button type="button" @click="reset">清除筛选</button></div>
 
   <div class="archive-footer">
     <span aria-live="polite">{{ filtered.length }} 道题目<template v-if="selected"> · 当前筛选「{{ platform === 'cf' ? (labels[selected] || selected) : selected }}」</template></span>
     <div>
-      <button class="ui-page-btn" :disabled="page===1" @click="page--" aria-label="上一页"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg></button>
+      <button type="button" class="ui-page-btn" :disabled="page===1" @click="page--" aria-label="上一页"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg></button>
       <span>{{ page }} / {{ totalPages }}</span>
-      <button class="ui-page-btn" :disabled="page===totalPages" @click="page++" aria-label="下一页"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+      <button type="button" class="ui-page-btn" :disabled="page===totalPages" @click="page++" aria-label="下一页"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
     </div>
   </div>
 </div>

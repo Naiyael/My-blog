@@ -15,7 +15,7 @@ test('drag reorder moves items after target without mutating the source array',(
 });
 test('drag reorder handles self drop and rejects missing IDs or invalid positions',()=>{
   assert.deepEqual(reorderNavigation(DEFAULT_TECH_STACK,'cpp','cpp'),DEFAULT_TECH_STACK);
-  assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'missing','cpp'),/已变化/);
-  assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'cpp','missing'),/已变化/);
+  assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'missing','cpp'),/常用栈项目已变化/);
+  assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'cpp','missing'),/常用栈项目已变化/);
   assert.throws(()=>reorderNavigation(DEFAULT_TECH_STACK,'cpp','git','invalid'),/位置不正确/);
 });

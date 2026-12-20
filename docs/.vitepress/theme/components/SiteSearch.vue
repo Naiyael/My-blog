@@ -7,13 +7,14 @@ const QUICK_PAGES = [
   { id: 'quick-journal', title: '全部文章', excerpt: '按分类或标签浏览所有文章、题解与日常记录', href: '/journal.html', badge: '归档', keywords: '文章 题解 日常 归档 journal 全部' },
   { id: 'quick-cf', title: 'Codeforces · qiushan233', excerpt: 'Rating 变化曲线、比赛记录与通过题目检索', href: '/codeforces.html', badge: 'OJ', keywords: 'codeforces cf qiushan233 rating 比赛 题目 算法' },
   { id: 'quick-luogu', title: '洛谷 · Naiyael', excerpt: '洛谷各难度通过题目与刷题统计', href: '/luogu.html', badge: 'OJ', keywords: 'luogu 洛谷 刷题 题库 ac' },
-  { id: 'quick-categories', title: '文章分类', excerpt: '按文章、题解、日常等分类浏览内容', href: '/categories.html', badge: '索引', keywords: '分类 categories 目录' },
+  { id: 'quick-categories', title: '文章分类', excerpt: '按题解、日常、部署等分类浏览内容', href: '/categories.html', badge: '索引', keywords: '分类 categories 目录' },
   { id: 'quick-tags', title: '热门标签', excerpt: '按标签查看图论、动态规划等专题', href: '/tags.html', badge: '索引', keywords: '标签 tags 云' },
   { id: 'quick-about', title: '关于我', excerpt: 'Naiyael 的个人介绍与常用链接', href: '/about.html', badge: '页面', keywords: '关于 about naiyael 介绍 acmer' },
 ];
 
 const router = useRouter();
 const wrapRef = ref(null);
+const triggerRef = ref(null);
 const inputRef = ref(null);
 const listRef = ref(null);
 const isOpen = ref(false);
@@ -23,12 +24,17 @@ const error = ref('');
 const results = ref([]);
 const totalMatches = ref(0);
 const recentPosts = ref([]);
+const recentLoading = ref(false);
+const recentReady = ref(false);
+const lastSearchedQuery = ref('');
 const activeIndex = ref(0);
 const isMac = ref(false);
 
 let debounceTimer = null;
 let activeController = null;
-let recentLoaded = false;
+let recentPromise = null;
+let prewarmIdle = null;
+let prewarmTimeout = null;
 
 const postLink = (post) => (post.pageKey ? `/${post.pageKey}.html` : `/post.html?id=${post.id}`);
 
@@ -66,6 +72,14 @@ const displayItems = computed(() => {
 
 const hasRecentSection = computed(() => !trimmedQuery.value && recentPosts.value.length > 0);
 const recentCount = computed(() => Math.min(5, recentPosts.value.length));
+const isSearchPending = computed(() => Boolean(trimmedQuery.value && (loading.value || trimmedQuery.value !== lastSearchedQuery.value)));
+const isRecentPending = computed(() => Boolean(!trimmedQuery.value && recentLoading.value && !recentReady.value));
+const isListLoading = computed(() => isRecentPending.value || (loading.value && Boolean(trimmedQuery.value) && !displayItems.value.length));
+const activeOptionId = computed(() =>
+  isOpen.value && !isListLoading.value && !error.value && displayItems.value.length
+    ? `site-search-opt-${activeIndex.value}`
+    : undefined
+);
 
 function highlightParts(text, q) {
   const str = String(text || '');
@@ -87,13 +101,39 @@ function highlightParts(text, q) {
 }
 
 async function ensureRecent() {
-  if (recentLoaded) return;
-  try {
-    const data = await api('/api/posts?page=1');
-    recentPosts.value = Array.isArray(data.posts) ? data.posts : [];
-    recentLoaded = true;
-  } catch {
-    // Keep static quick links available even if offline.
+  if (recentReady.value) return;
+  if (recentPromise) return recentPromise;
+  recentLoading.value = true;
+  recentPromise = (async () => {
+    try {
+      const data = await api('/api/posts?page=1');
+      recentPosts.value = Array.isArray(data.posts) ? data.posts : [];
+    } catch {
+      // Keep static quick links available even if offline.
+    } finally {
+      recentReady.value = true;
+      recentLoading.value = false;
+      recentPromise = null;
+    }
+  })();
+  return recentPromise;
+}
+
+function schedulePrewarm() {
+  if (recentReady.value || recentPromise || typeof window === 'undefined') return;
+  if (typeof window.requestIdleCallback === 'function') {
+    prewarmIdle = window.requestIdleCallback(
+      () => {
+        prewarmIdle = null;
+        ensureRecent();
+      },
+      { timeout: 1500 }
+    );
+  } else {
+    prewarmTimeout = setTimeout(() => {
+      prewarmTimeout = null;
+      ensureRecent();
+    }, 350);
   }
 }
 
@@ -103,6 +143,7 @@ async function runSearch(term) {
   if (!q) {
     results.value = [];
     totalMatches.value = 0;
+    lastSearchedQuery.value = '';
     error.value = '';
     loading.value = false;
     return;
@@ -116,6 +157,7 @@ async function runSearch(term) {
     if (activeController !== controller) return;
     results.value = Array.isArray(data.posts) ? data.posts : [];
     totalMatches.value = Number(data.total) || results.value.length;
+    lastSearchedQuery.value = q;
     activeIndex.value = 0;
   } catch (e) {
     if (e?.name === 'AbortError') return;
@@ -123,6 +165,7 @@ async function runSearch(term) {
       error.value = e?.message || '搜索失败，请稍后重试';
       results.value = [];
       totalMatches.value = 0;
+      lastSearchedQuery.value = q;
     }
   } finally {
     if (activeController === controller) loading.value = false;
@@ -131,17 +174,22 @@ async function runSearch(term) {
 
 watch(query, (val) => {
   clearTimeout(debounceTimer);
+  debounceTimer = null;
   activeIndex.value = 0;
   if (!val.trim()) {
     activeController?.abort();
     results.value = [];
     totalMatches.value = 0;
+    lastSearchedQuery.value = '';
     error.value = '';
     loading.value = false;
     return;
   }
   loading.value = true;
-  debounceTimer = setTimeout(() => runSearch(val), 150);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    runSearch(val);
+  }, 150);
 });
 
 watch(displayItems, (items) => {
@@ -158,6 +206,9 @@ function open() {
   document.documentElement.classList.add('site-search-open');
   document.documentElement.classList.remove('folio-nav-hidden');
   ensureRecent();
+  if (trimmedQuery.value && trimmedQuery.value !== lastSearchedQuery.value) {
+    runSearch(query.value);
+  }
   nextTick(() => {
     setTimeout(() => {
       inputRef.value?.focus();
@@ -166,17 +217,24 @@ function open() {
   });
 }
 
-function close() {
+function close({ restoreFocus = false } = {}) {
   if (!isOpen.value) return;
   isOpen.value = false;
   clearTimeout(debounceTimer);
+  debounceTimer = null;
   activeController?.abort();
+  activeController = null;
+  loading.value = false;
   document.documentElement.classList.remove('site-search-open');
-  inputRef.value?.blur();
+  if (restoreFocus) {
+    nextTick(() => triggerRef.value?.focus());
+  } else {
+    inputRef.value?.blur();
+  }
 }
 
 function toggle() {
-  if (isOpen.value) close();
+  if (isOpen.value) close({ restoreFocus: true });
   else open();
 }
 
@@ -206,11 +264,20 @@ function onKeydown(e) {
     if (query.value) {
       query.value = '';
     } else {
-      close();
+      close({ restoreFocus: true });
     }
     return;
   }
-  if (!len) return;
+  if (e.key === 'Enter' && (isSearchPending.value || isRecentPending.value)) {
+    e.preventDefault();
+    if (trimmedQuery.value && debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+      runSearch(query.value);
+    }
+    return;
+  }
+  if (!len || isListLoading.value) return;
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     activeIndex.value = (activeIndex.value + 1) % len;
@@ -253,18 +320,31 @@ function onOutsideClick(e) {
   }
 }
 
+function onFocusIn(e) {
+  if (isOpen.value && wrapRef.value && !wrapRef.value.contains(e.target)) {
+    close();
+  }
+}
+
 onMounted(() => {
   isMac.value = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  schedulePrewarm();
   window.addEventListener('keydown', onGlobalKeydown);
   document.addEventListener('mousedown', onOutsideClick);
+  document.addEventListener('focusin', onFocusIn);
 });
 
 onUnmounted(() => {
   clearTimeout(debounceTimer);
+  clearTimeout(prewarmTimeout);
+  if (prewarmIdle !== null && typeof window.cancelIdleCallback === 'function') {
+    window.cancelIdleCallback(prewarmIdle);
+  }
   activeController?.abort();
   document.documentElement.classList.remove('site-search-open');
   window.removeEventListener('keydown', onGlobalKeydown);
   document.removeEventListener('mousedown', onOutsideClick);
+  document.removeEventListener('focusin', onFocusIn);
 });
 </script>
 
@@ -272,6 +352,7 @@ onUnmounted(() => {
 <div ref="wrapRef" class="site-search-wrap" :class="{ 'is-open': isOpen }" @keydown="onKeydown">
   <div class="site-search-shell">
     <button
+      ref="triggerRef"
       type="button"
       class="site-search-icon-btn"
       @click="onIconClick"
@@ -280,7 +361,7 @@ onUnmounted(() => {
       aria-controls="site-search-panel"
       :title="`搜索文章与页面 (${isMac ? '⌘K' : 'Ctrl+K'})`"
     >
-      <span v-if="isOpen && loading" class="site-search-spinner" aria-hidden="true"></span>
+      <span v-if="isOpen && (loading || isRecentPending)" class="site-search-spinner" aria-hidden="true"></span>
       <svg v-else class="site-search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="7.25" cy="7.25" r="4.75"/>
         <path d="m13.5 13.5-2.8-2.8"/>
@@ -291,6 +372,11 @@ onUnmounted(() => {
       ref="inputRef"
       v-model="query"
       type="search"
+      role="combobox"
+      aria-autocomplete="list"
+      :aria-expanded="isOpen ? 'true' : 'false'"
+      aria-controls="site-search-list"
+      :aria-activedescendant="activeOptionId"
       class="site-search-input"
       placeholder="搜索文章、标签或页面…"
       aria-label="搜索关键词"
@@ -314,7 +400,7 @@ onUnmounted(() => {
       v-if="isOpen"
       type="button"
       class="site-search-esc"
-      @click="close"
+      @click="close({ restoreFocus: true })"
       aria-label="收起搜索"
       title="收起 (ESC)"
     >ESC</button>
@@ -329,7 +415,7 @@ onUnmounted(() => {
   >
     <div ref="listRef" class="site-search-body">
       <p v-if="error" class="site-search-state is-error" role="alert">{{ error }}</p>
-      <div v-else-if="loading && trimmedQuery && !displayItems.length" class="site-search-skeletons" role="status" aria-label="正在搜索">
+      <div v-else-if="isListLoading" class="site-search-skeletons" role="status" aria-label="正在搜索">
         <div class="site-search-skeleton-row" v-for="n in 3" :key="n">
           <span class="skeleton-bar" style="width: 48%; height: 14px;"></span>
           <span class="skeleton-bar" style="width: 82%; height: 11px; margin-top: 7px;"></span>
@@ -339,15 +425,16 @@ onUnmounted(() => {
         <p>没有找到与「<strong>{{ trimmedQuery }}</strong>」相关的内容</p>
         <span>试试搜索 Tarjan、最小生成树、Cloudflare 或洛谷</span>
       </div>
-      <ul v-else class="site-search-list" role="listbox" aria-label="搜索结果列表">
+      <ul v-else id="site-search-list" class="site-search-list" role="listbox" aria-label="搜索结果列表">
         <template v-for="(item, idx) in displayItems" :key="item.id">
           <li v-if="hasRecentSection && idx === 0" class="site-search-group" role="presentation">最近更新</li>
           <li v-if="hasRecentSection && idx === recentCount" class="site-search-group" role="presentation">快速直达</li>
           <li v-if="!hasRecentSection && !trimmedQuery && idx === 0" class="site-search-group" role="presentation">快速直达</li>
           <li v-if="trimmedQuery && idx === 0" class="site-search-group" role="presentation">匹配结果 · {{ Math.max(totalMatches, displayItems.length) }}</li>
-          <li role="option" :aria-selected="activeIndex === idx">
+          <li :id="'site-search-opt-' + idx" role="option" :aria-selected="activeIndex === idx">
             <a
               :href="item.href"
+              tabindex="-1"
               class="site-search-item"
               :class="{ 'is-active': activeIndex === idx }"
               :data-search-active="activeIndex === idx ? 'true' : undefined"

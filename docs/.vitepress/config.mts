@@ -87,6 +87,13 @@ export default defineConfig({
     docFooter: { prev: '上一篇', next: '下一篇' },
     returnToTopLabel: '回到顶部',
     sidebarMenuLabel: '目录',
+    skipToContentLabel: '跳到正文',
+    notFound: {
+      title: '页面未找到',
+      quote: '这个地址暂时没有内容，可以回到首页或用右上角搜索查找。',
+      linkLabel: '返回首页',
+      linkText: '返回首页',
+    },
   },
 });
 

@@ -10,6 +10,7 @@ const emit = defineEmits(['dirty-change']);
 const items = ref([]);
 const version = ref(0);
 const ready = ref(false);
+const loading = ref(false);
 const busy = ref(false);
 const error = ref('');
 const message = ref('');
@@ -18,11 +19,16 @@ const draft = ref(null);
 const draftBase = ref('');
 const dialog = ref(null);
 const nameInput = ref(null);
+const removeCancelBtn = ref(null);
+const removeTriggerBtn = ref(null);
 const removing = ref(false);
 const iconMode = ref('preset');
 const manualIcon = ref(false);
 const iconQuery = ref('');
 const iconCategory = ref('all');
+let openerEl = null;
+let dialogBackdropDown = false;
+let notifyTimer = 0;
 
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== draftBase.value);
 const isNew = computed(() => !!draft.value && !items.value.some((item) => item.id === draft.value.id));
@@ -42,9 +48,34 @@ const filteredPresets = computed(() => {
 });
 
 watch([dirty, busy], () => emit('dirty-change', dirty.value || busy.value));
+watch(error, (val) => {
+  if (val && draft.value) nextTick(scrollDialogTop);
+});
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const newItem = () => ({ id: crypto.randomUUID(), name: '', note: '', icon: 'code', primary: false, hidden: false, link: '' });
+
+function notify(text) {
+  clearTimeout(notifyTimer);
+  message.value = text;
+  error.value = '';
+  if (text) {
+    notifyTimer = window.setTimeout(() => {
+      if (message.value === text) message.value = '';
+    }, 4200);
+  }
+}
+
+function scrollDialogTop() {
+  const el = dialog.value;
+  if (!el) return;
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (typeof el.scrollTo === 'function') {
+    el.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  } else {
+    el.scrollTop = 0;
+  }
+}
 
 function accept(data) {
   items.value = Array.isArray(data.techStack) ? data.techStack : [];
@@ -53,6 +84,7 @@ function accept(data) {
 
 async function load() {
   if (busy.value) return;
+  loading.value = true;
   busy.value = true;
   try {
     accept(await api('/api/admin/tech-stack'));
@@ -60,6 +92,7 @@ async function load() {
   } catch (e) {
     error.value = e.message;
   } finally {
+    loading.value = false;
     busy.value = false;
     ready.value = true;
   }
@@ -76,6 +109,7 @@ async function persist(candidate, text) {
   }
   busy.value = true;
   error.value = '';
+  clearTimeout(notifyTimer);
   message.value = '';
   try {
     accept(
@@ -86,7 +120,7 @@ async function persist(candidate, text) {
       })
     );
     window.dispatchEvent(new Event('site-tech-stack-updated'));
-    message.value = text;
+    notify(text);
     return true;
   } catch (e) {
     error.value = e.message;
@@ -98,6 +132,7 @@ async function persist(candidate, text) {
 
 function edit(item = null) {
   if (busy.value) return;
+  openerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   draft.value = item ? clone({ ...item, icon: resolveStackIconKey(item.icon) || 'code' }) : newItem();
   draftBase.value = JSON.stringify(draft.value);
   iconMode.value = isPresetIconKey(draft.value.icon) ? 'preset' : 'custom';
@@ -112,6 +147,14 @@ function edit(item = null) {
   });
 }
 
+function restoreOpenerFocus() {
+  const target = openerEl;
+  openerEl = null;
+  if (target && target.isConnected && !target.disabled) {
+    nextTick(() => target.focus());
+  }
+}
+
 function close(force = false) {
   if (!force && (busy.value || (dirty.value && !window.confirm('常用栈修改尚未保存，确定放弃吗？')))) return;
   dialog.value?.close();
@@ -119,6 +162,32 @@ function close(force = false) {
   draftBase.value = '';
   removing.value = false;
   error.value = '';
+  restoreOpenerFocus();
+}
+
+function askRemove() {
+  if (busy.value) return;
+  removing.value = true;
+  nextTick(() => {
+    scrollDialogTop();
+    removeCancelBtn.value?.focus();
+  });
+}
+
+function handleDialogCancel() {
+  if (busy.value) return;
+  if (removing.value) {
+    removing.value = false;
+    nextTick(() => removeTriggerBtn.value?.focus());
+    return;
+  }
+  close();
+}
+
+function onDialogClick(event) {
+  const ok = dialogBackdropDown;
+  dialogBackdropDown = false;
+  if (ok && event.target === dialog.value) close();
 }
 
 function onNameInput() {
@@ -158,7 +227,7 @@ async function removeItem() {
 }
 
 async function resetDefault() {
-  if (busy.value || !window.confirm('确定将常用栈恢复为默认 6 项吗？')) return;
+  if (busy.value || !window.confirm(`确定将常用栈恢复为默认 ${DEFAULT_TECH_STACK.length} 项吗？`)) return;
   await persist(clone(DEFAULT_TECH_STACK), '已恢复为默认常用栈。');
 }
 
@@ -166,7 +235,10 @@ async function keyboardMove(item, step) {
   if (busy.value) return;
   const index = items.value.findIndex((value) => value.id === item.id);
   const target = items.value[index + step];
-  if (!target) return;
+  if (!target) {
+    notify(step < 0 ? '已经是第一个常用栈项目。' : '已经是最后一个常用栈项目。');
+    return;
+  }
   const next = reorderNavigation(items.value, item.id, target.id, step < 0 ? 'before' : 'after');
   await persist(next, '常用栈顺序已自动保存。');
   await nextTick();
@@ -277,7 +349,7 @@ function shortcut(event) {
   } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
     if (draft.value && !removing.value) saveItem();
-    else if (!draft.value) message.value = '拖动后的常用栈顺序会自动保存。';
+    else if (!draft.value) notify('拖动后的常用栈顺序会自动保存。');
   }
 }
 
@@ -290,6 +362,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  clearTimeout(notifyTimer);
   cancelDrag();
   emit('dirty-change', false);
   window.removeEventListener('keydown', shortcut);
@@ -307,8 +380,8 @@ onUnmounted(() => {
       <p>管理首页右侧栏展示的语言与工具，拖动卡片调整顺序，松手自动保存。</p>
     </div>
     <div class="cms-stack-head-actions">
-      <button @click="resetDefault" :disabled="busy">恢复默认</button>
-      <button @click="load" :disabled="busy">{{ busy ? '保存 / 加载中…' : '刷新' }}</button>
+      <button type="button" @click="resetDefault" :disabled="busy">恢复默认</button>
+      <button type="button" @click="load" :disabled="busy">{{ loading ? '加载中…' : '刷新' }}</button>
     </div>
   </header>
 
@@ -340,6 +413,7 @@ onUnmounted(() => {
 
     <div class="cms-nav-card-grid">
       <button
+        type="button"
         class="cms-create-card cms-nav-create"
         @click="edit()"
         :disabled="busy || items.length >= 16"
@@ -371,6 +445,7 @@ onUnmounted(() => {
         @keydown.alt.down.prevent="keyboardMove(item, 1)"
       >
         <button
+          type="button"
           class="cms-nav-card-main"
           @click="edit(item)"
           :disabled="busy"
@@ -381,10 +456,10 @@ onUnmounted(() => {
             <span>{{ item.primary ? '主力高亮' : '常用工具' }}</span>
             <span>{{ item.hidden ? '已隐藏' : String(index + 1).padStart(2, '0') }}</span>
           </span>
-          <div class="cms-stack-card-title">
+          <span class="cms-stack-card-title">
             <span class="cms-stack-icon-box"><StackIcon :icon="item.icon" :name="item.name" /></span>
             <strong>{{ item.name }}</strong>
-          </div>
+          </span>
           <span class="cms-nav-card-url">{{ item.note || '未填写备注说明' }}</span>
           <span class="cms-card-bottom">
             <span class="cms-nav-card-sub">{{ item.link ? '已配置跳转链接' : '' }}</span>
@@ -393,9 +468,10 @@ onUnmounted(() => {
         </button>
 
         <button
+          type="button"
           class="cms-card-grip"
           @pointerdown.stop.prevent="startDrag($event, item, true)"
-          @click.stop="message = '按住卡片或右上角手柄拖动排序，也支持 Alt + 上下方向键；松手自动保存。'"
+          @click.stop="notify('按住卡片或右上角手柄拖动排序，也支持 Alt + 上下方向键；松手自动保存。')"
           :disabled="busy"
           :aria-label="'拖动常用栈：' + item.name"
           title="按住拖动排序"
@@ -415,15 +491,17 @@ onUnmounted(() => {
     ref="dialog"
     class="cms-edit-dialog cms-nav-edit-dialog"
     aria-labelledby="stack-edit-title"
-    @cancel.prevent="close()"
-    @click.self="close()"
+    @cancel.prevent="handleDialogCancel"
+    @pointerdown="dialogBackdropDown = $event.target === dialog"
+    @click="onDialogClick"
   >
     <div class="cms-nav-edit-body">
       <header class="cms-dialog-heading">
-        <div>
+        <div class="cms-studio-bar-left">
           <h2 id="stack-edit-title">{{ isNew ? '添加常用栈' : '编辑常用栈' }}</h2>
+          <span v-if="dirty" class="cms-status-pill is-dirty"><i aria-hidden="true"></i>未保存修改</span>
         </div>
-        <button class="cms-dialog-close" @click="close()" :disabled="busy" aria-label="关闭常用栈编辑">
+        <button type="button" class="cms-dialog-close" @click="close()" :disabled="busy" aria-label="关闭常用栈编辑" title="关闭 (ESC)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
         </button>
       </header>
@@ -434,8 +512,8 @@ onUnmounted(() => {
         <h2 id="stack-remove-title">移除“{{ draft.name }}”？</h2>
         <p>将从首页常用栈卡片中移除该项。</p>
         <div>
-          <button @click="removing = false" :disabled="busy">取消</button>
-          <button class="cms-danger" @click="removeItem" :disabled="busy">确认移除</button>
+          <button ref="removeCancelBtn" type="button" class="cms-secondary-btn" @click="removing = false" :disabled="busy">取消</button>
+          <button type="button" class="cms-danger" @click="removeItem" :disabled="busy">确认移除</button>
         </div>
       </div>
 
@@ -457,7 +535,7 @@ onUnmounted(() => {
         </label>
 
         <label class="cms-pin-setting">
-          <span><strong>标记为主力高亮</strong><small>开启后徽章带淡青高亮强调，适合主力编程语言。</small></span>
+          <span><strong>标记为主力高亮</strong><small>开启后徽章带醒目底色强调，适合主力编程语言。</small></span>
           <input type="checkbox" role="switch" v-model="draft.primary" aria-label="标记为主力高亮" />
         </label>
 
@@ -470,9 +548,9 @@ onUnmounted(() => {
                 <b>{{ selectedPreset ? selectedPreset.label : (draft.icon ? '自定义链接' : '未选择') }}</b>
               </span>
             </span>
-            <div class="cms-stack-mode-tabs">
-              <button type="button" :class="{ active: iconMode === 'preset' }" @click="switchIconMode('preset')">内置图标 ({{ STACK_ICON_PRESETS.length }})</button>
-              <button type="button" :class="{ active: iconMode === 'custom' }" @click="switchIconMode('custom')">自定义链接</button>
+            <div class="cms-stack-mode-tabs" role="tablist" aria-label="图标来源">
+              <button type="button" role="tab" :aria-selected="iconMode === 'preset'" :class="{ active: iconMode === 'preset' }" @click="switchIconMode('preset')">内置图标 ({{ STACK_ICON_PRESETS.length }})</button>
+              <button type="button" role="tab" :aria-selected="iconMode === 'custom'" :class="{ active: iconMode === 'custom' }" @click="switchIconMode('custom')">自定义链接</button>
             </div>
           </div>
 
@@ -485,7 +563,7 @@ onUnmounted(() => {
                 v-model="iconQuery"
                 type="search"
                 class="cms-icon-search-input"
-                placeholder="搜索 230+ 技术栈图标（如 CLion、Rust、PyTorch、SQL、Docker…）"
+                :placeholder="`搜索 ${STACK_ICON_PRESETS.length} 个技术栈图标（如 CLion、Rust、PyTorch、SQL、Docker…）`"
                 aria-label="搜索内置技术栈图标"
               />
               <button v-if="iconQuery" type="button" class="cms-icon-search-clear" @click="iconQuery = ''" aria-label="清除图标搜索">
@@ -527,7 +605,8 @@ onUnmounted(() => {
             <span class="cms-stack-icon-box"><StackIcon :icon="draft.icon" :name="draft.name" /></span>
             <input
               v-model.trim="draft.icon"
-              type="url"
+              type="text"
+              inputmode="url"
               maxlength="500"
               placeholder="https://example.com/icon.svg 或 /images/icon.png"
               aria-label="自定义图标链接"
@@ -542,11 +621,11 @@ onUnmounted(() => {
       </fieldset>
 
       <footer class="cms-nav-edit-footer">
-        <button v-if="!isNew" class="cms-danger-text" @click="removing = true" :disabled="busy || removing">移除此项</button>
+        <button v-if="!isNew" ref="removeTriggerBtn" type="button" class="cms-danger-text" @click="askRemove" :disabled="busy || removing">移除此项</button>
         <span v-else>最多可添加 16 项，支持拖拽调整顺序。</span>
         <div>
-          <button @click="close()" :disabled="busy">取消</button>
-          <button class="cms-primary" @click="saveItem" :disabled="busy || removing">{{ busy ? '保存中…' : '保存常用栈' }}</button>
+          <button type="button" class="cms-secondary-btn" @click="close()" :disabled="busy">取消</button>
+          <button type="button" class="cms-primary" @click="saveItem" :disabled="busy || removing">{{ busy && !loading ? '保存中…' : '保存常用栈' }}</button>
         </div>
       </footer>
     </div>

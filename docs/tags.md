@@ -5,8 +5,6 @@ layout: page
 ---
 <div class="reading-page content-taxonomy-page">
 
-# 标签
-
-<ContentStats mode="tags" />
+<ContentStats mode="tags" standalone />
 
 </div>

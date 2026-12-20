@@ -321,15 +321,20 @@ function clientKey(request) {
   return request.headers.get('cf-connecting-ip') || 'local';
 }
 
-export function isLoginRateLimited(request, now = Date.now()) {
+export function loginRateLimitRetryAfter(request, now = Date.now()) {
   const key = clientKey(request);
   const record = loginFailures.get(key);
-  if (!record) return false;
-  if (now - record.windowStart > LOGIN_WINDOW_MS) {
+  if (!record) return 0;
+  const elapsed = now - record.windowStart;
+  if (elapsed > LOGIN_WINDOW_MS) {
     loginFailures.delete(key);
-    return false;
+    return 0;
   }
-  return record.count >= MAX_LOGIN_FAILURES;
+  return record.count >= MAX_LOGIN_FAILURES ? Math.max(1, Math.ceil((LOGIN_WINDOW_MS - elapsed) / 1000)) : 0;
+}
+
+export function isLoginRateLimited(request, now = Date.now()) {
+  return loginRateLimitRetryAfter(request, now) > 0;
 }
 
 export function recordLoginFailure(request, now = Date.now()) {

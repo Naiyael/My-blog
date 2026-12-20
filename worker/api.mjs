@@ -1,5 +1,5 @@
 import {canonicalCategory,categoryLabel,DEFAULT_TECH_STACK,normalizeTechStack,visibleTechStack} from '../src/site-model.js';
-import {authenticateAdmin,authStatus,clearLoginFailures,createSessionToken,hasAccessAuth,hasPasswordAuth,isLoginRateLimited,recordLoginFailure,sessionCookieHeader,verifyAdminPassword} from './auth.mjs';
+import {authenticateAdmin,authStatus,clearLoginFailures,createSessionToken,hasAccessAuth,hasPasswordAuth,loginRateLimitRetryAfter,recordLoginFailure,sessionCookieHeader,verifyAdminPassword} from './auth.mjs';
 export const json=(body,status=200,extraHeaders={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extraHeaders}});
 async function readTechStack(db){const row=await db.prepare("SELECT value,version,updated_at FROM site_settings WHERE id='tech-stack'").first();return row?{techStack:JSON.parse(row.value),version:row.version,updatedAt:row.updated_at}:{techStack:structuredClone(DEFAULT_TECH_STACK),version:0,updatedAt:null};}
 async function readPostOrder(db){const row=await db.prepare("SELECT value,version FROM site_settings WHERE id='post-order'").first();return row?{...JSON.parse(row.value),version:row.version}:{orderedIds:[],pinnedIds:[],version:0};}
@@ -50,8 +50,20 @@ export function validatePost(input){
   if(input.pinned!==undefined&&typeof input.pinned!=='boolean')return '置顶设置不正确';
   if(!input.content.trim())return '发布前请填写正文';
   if(input.excerpt!=null&&(typeof input.excerpt!=='string'||input.excerpt.length>400))return '摘要不能超过 400 字';
-  if(input.tags!=null&&(!Array.isArray(input.tags)||input.tags.length>10||input.tags.some(t=>typeof t!=='string'||t.length>30)))return '标签格式不正确';
+  if(input.tags!=null&&(!Array.isArray(input.tags)||input.tags.length>10||input.tags.some(t=>typeof t!=='string'||t.length>30)))return '最多填写 10 个标签，每个标签不超过 30 字';
   return null;
+}
+export function buildExcerpt(content,explicitExcerpt=''){
+  const explicit=typeof explicitExcerpt==='string'?explicitExcerpt.trim():'';
+  if(explicit)return explicit;
+  return String(content||'')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+    .replace(/```[^\n]*\n?/g,' ')
+    .replace(/[#*`>\[\]()!]/g,'')
+    .replace(/\s+/g,' ')
+    .trim()
+    .slice(0,130);
 }
 export function imageExtension(bytes,mime){
   if(mime==='image/jpeg'&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'jpg';
@@ -66,7 +78,8 @@ export async function routeAPI(request,env,options={}){
   if(path==='/api/auth/login'&&method==='POST'){
     if(!checkWrite(request))return json({error:'请求来源不正确'},403);
     if(!hasPasswordAuth(env))return json({error:'站点尚未配置密码登录，请使用 Cloudflare Access 或设置 ADMIN_PASSWORD'},503);
-    if(isLoginRateLimited(request))return json({error:'登录尝试次数过多，请稍后再试'},429);
+    const retryAfter=loginRateLimitRetryAfter(request);
+    if(retryAfter>0)return json({error:'登录尝试次数过多，请 15 分钟后再试'},429,{'Retry-After':String(retryAfter)});
     let input;try{input=await request.json();}catch{return json({error:'请求格式不正确'},400);}
     if(typeof input?.password!=='string'||!input.password)return json({error:'请输入管理密码'},400);
     const valid=await verifyAdminPassword(input.password,env);
@@ -140,7 +153,7 @@ export async function routeAPI(request,env,options={}){
       const invalid=validatePost({...item,status:'published',content:status==='trash'?(item.content||' '):item.content});if(invalid)return json({error:`文章《${item.title||item.id}》校验失败：${invalid}`},400);
       const category=canonicalCategory(item.category);
       const tags=JSON.stringify([...new Set(item.tags??[])]);
-      const excerpt=item.excerpt||item.content.replace(/[#*`>\[\]()!]/g,'').replace(/\s+/g,' ').trim().slice(0,130);
+      const excerpt=buildExcerpt(item.content,item.excerpt);
       const createdAt=typeof item.createdAt==='string'&&item.createdAt?item.createdAt:now;
       const updatedAt=typeof item.updatedAt==='string'&&item.updatedAt?item.updatedAt:createdAt;
       const publishedAt=typeof item.publishedAt==='string'&&item.publishedAt?item.publishedAt:(status==='published'?createdAt:null);
@@ -202,15 +215,15 @@ export async function routeAPI(request,env,options={}){
   const match=path.match(/^\/api\/(admin\/)?posts\/([a-f0-9-]{36})$/);
   if(match&&method==='GET'){
     const row=await db.prepare(contentCTE+`SELECT ${postFields},content FROM content_posts WHERE id = ?${admin?" AND status != 'deleted'":' AND status = ?'}`).bind(...(admin?[match[2]]:[match[2],'published'])).first();
-    return row?json({post:await decodeWithPin(db,row)}):json({error:'文章不存在或尚未发布'},404);
+    return row?json({post:await decodeWithPin(db,row)}):json({error:'文章不存在或已下线'},404);
   }
   if((path==='/api/admin/posts'&&method==='POST')||(match&&admin&&method==='PUT')){
     if(Number(request.headers.get('content-length')||0)>220000)return json({error:'正文过长'},413);
-    let input;try{input=await request.json();}catch{return json({error:'内容格式不正确'},400);}
+    let input;try{const raw=await request.text();if(raw.length>220000)return json({error:'正文过长'},413);input=JSON.parse(raw);}catch{return json({error:'内容格式不正确'},400);}
     const invalid=validatePost(input);if(invalid)return json({error:invalid},400);
     input.category=canonicalCategory(input.category);
     const now=new Date().toISOString(),id=match?.[2]??crypto.randomUUID();
-    const tags=JSON.stringify([...new Set(input.tags??[])]),excerpt=(input.excerpt||input.content.replace(/[#*`>\[\]()!]/g,'').replace(/\s+/g,' ').trim().slice(0,130));
+    const tags=JSON.stringify([...new Set(input.tags??[])]),excerpt=buildExcerpt(input.content,input.excerpt);
     if(method==='POST'){
       const insert=db.prepare('INSERT INTO posts (id,title,content,excerpt,category,status,tags,cover,author_id,created_at,updated_at,published_at,version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,input.title.trim(),input.content,excerpt,input.category,'published',tags,'',auth.userId||'owner',now,now,now,1);
       if(input.pinned!==undefined)await db.batch([insert,pinStatement(db,id,input.pinned,1,now)]);else await insert.run();
@@ -249,7 +262,7 @@ export async function routeAPI(request,env,options={}){
     const post=await db.prepare(`SELECT ${postFields},content FROM posts WHERE id=?`).bind(id).first();return json({post:await decodeWithPin(db,post)});
   }
   if(path==='/api/admin/uploads'&&method==='POST'){
-    if(!env.BUCKET)return json({error:'当前站点未启用 R2 图片上传，请直接使用外部 https:// 图片链接'},503);
+    if(!env.BUCKET)return json({error:'当前未开启本地图片上传，请使用 https:// 图片链接或站内 /images/ 路径'},503);
     if(Number(request.headers.get('content-length')||0)>5*1024*1024)return json({error:'图片不能超过 5 MB'},413);
     const bytes=new Uint8Array(await request.arrayBuffer());if(bytes.length>5*1024*1024)return json({error:'图片不能超过 5 MB'},413);
     const mime=(request.headers.get('content-type')||'').split(';')[0];const ext=imageExtension(bytes,mime);if(!ext)return json({error:'请选择 JPG、PNG、WebP 或 GIF 图片'},400);

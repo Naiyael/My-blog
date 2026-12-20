@@ -211,7 +211,7 @@ export function readingStats(content) {
   const total = cjk + words;
   const minutes = Math.max(1, Math.round(total / 380));
   const countLabel = total >= 10000 ? `${(total / 10000).toFixed(1)} 万字` : `${total.toLocaleString('en-US')} 字`;
-  return { total, minutes, countLabel, label: `约 ${countLabel} · 阅读约 ${minutes} 分钟` };
+  return { total, minutes, countLabel, label: `约 ${countLabel}，阅读约 ${minutes} 分钟` };
 }
 
 export { categoryNames, categoryLabel, canonicalCategory } from '../../../../src/site-model.js';

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { routeAPI, serveMedia } from '../worker/api.mjs';
+import worker from '../worker/index.js';
 import { clearAuthCaches, createSessionToken } from '../worker/auth.mjs';
 import { createLocalDB } from '../scripts/local-bindings.mjs';
 import { renderMarkdown } from '../docs/.vitepress/theme/components/cms-client.js';
@@ -142,7 +143,10 @@ test('password login issues signed HttpOnly cookie, enforces rate limit and supp
       const r = await routeAPI(req('/api/auth/login', 'POST', { password: 'bad-' + i }, false), env);
       assert.equal(r.status, 401);
     }
-    assert.equal((await routeAPI(req('/api/auth/login', 'POST', { password: ADMIN_PASSWORD }, false), env)).status, 429);
+    const limited = await routeAPI(req('/api/auth/login', 'POST', { password: ADMIN_PASSWORD }, false), env);
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get('retry-after')) > 0);
+    assert.match((await limited.json()).error, /15 分钟/);
   } finally {
     env.DB.close();
   }
@@ -252,6 +256,7 @@ test('cover feature is retired while inline image URL validation and R2 fallback
       env
     );
     assert.equal(uploadRes.status, 503);
+    assert.equal((await uploadRes.json()).error, '当前未开启本地图片上传，请使用 https:// 图片链接或站内 /images/ 路径');
   } finally {
     env.DB.close();
   }
@@ -710,6 +715,64 @@ test('managed tech stack validates fields, enforces owner access, filters hidden
     const exported = await (await routeAPI(req('/api/admin/export', 'GET', undefined, true, 'https://site.test', env), env)).json();
     assert.equal(exported.techStack.version, 1);
     assert.equal(exported.techStack.techStack.length, 4);
+  } finally {
+    env.DB.close();
+  }
+});
+
+test('UI copy, auto-excerpt link cleaning, raw body size guard, and platform 405 JSON', async () => {
+  const env = await fixture({ withBucket: false });
+  try {
+    const missingRes = await routeAPI(req('/api/posts/00000000-0000-4000-8000-000000000099', 'GET', undefined, false), env);
+    assert.equal(missingRes.status, 404);
+    assert.equal((await missingRes.json()).error, '文章不存在或已下线');
+
+    const tooManyTags = await routeAPI(
+      req('/api/admin/posts', 'POST', { ...draft, tags: Array.from({ length: 11 }, (_, i) => `t${i}`) }, true, 'https://site.test', env),
+      env
+    );
+    assert.equal(tooManyTags.status, 400);
+    assert.equal((await tooManyTags.json()).error, '最多填写 10 个标签，每个标签不超过 30 字');
+
+    const longTag = await routeAPI(
+      req('/api/admin/posts', 'POST', { ...draft, tags: ['a'.repeat(31)] }, true, 'https://site.test', env),
+      env
+    );
+    assert.equal(longTag.status, 400);
+    assert.equal((await longTag.json()).error, '最多填写 10 个标签，每个标签不超过 30 字');
+
+    const oversizedReq = new Request('https://site.test/api/admin/posts', {
+      method: 'POST',
+      headers: { origin: 'https://site.test', cookie: env._sessionCookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...draft, content: 'x'.repeat(220100) }),
+    });
+    assert.equal((await routeAPI(oversizedReq, env)).status, 413);
+
+    const linkedPost = await (
+      await routeAPI(
+        req(
+          '/api/admin/posts',
+          'POST',
+          {
+            ...draft,
+            excerpt: '',
+            content: '![图解](https://img.example.com/graph.png)\n\n参考 [OI Wiki](https://oi-wiki.org/graph/mst/) 的最小生成树实现。',
+          },
+          true,
+          'https://site.test',
+          env
+        ),
+        env
+      )
+    ).json();
+    assert.ok(linkedPost.post.excerpt.includes('OI Wiki'));
+    assert.ok(!linkedPost.post.excerpt.includes('https://'));
+    assert.ok(!linkedPost.post.excerpt.includes('graph.png'));
+
+    const methodRes = await worker.fetch(new Request('https://site.test/api/platforms/cf', { method: 'POST' }), env, {});
+    assert.equal(methodRes.status, 405);
+    assert.equal(methodRes.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await methodRes.json(), { error: '请求方式不正确' });
   } finally {
     env.DB.close();
   }

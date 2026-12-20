@@ -30,13 +30,13 @@ const cfRankLabel = computed(() =>
 );
 
 const LUOGU_COLORS = {
-  Gray: { label: '灰名', hex: '#94a3b8' },
-  Blue: { label: '蓝名', hex: '#3b82f6' },
-  Green: { label: '绿名', hex: '#22a06b' },
-  Orange: { label: '橙名', hex: '#ea7b2e' },
-  Red: { label: '红名', hex: '#e14d58' },
-  Purple: { label: '紫名', hex: '#9333ea' },
-  Cheater: { label: '棕名', hex: '#8b5a2b' },
+  Gray: { label: '灰名', hex: '#5f6875' },
+  Blue: { label: '蓝名', hex: '#1d5ec4' },
+  Green: { label: '绿名', hex: '#1e784f' },
+  Orange: { label: '橙名', hex: '#a8500f' },
+  Red: { label: '红名', hex: '#b82e39' },
+  Purple: { label: '紫名', hex: '#7328ba' },
+  Cheater: { label: '棕名', hex: '#7c4d21' },
 };
 
 const luoguBadge = computed(() => LUOGU_COLORS[luogu.value.profile?.color] || null);
@@ -95,7 +95,7 @@ onMounted(() => {
   </div>
   <div v-else-if="error" class="article-loading">
     <p class="cms-muted">{{ error }}</p>
-    <button @click="load">重新加载</button>
+    <button type="button" class="managed-retry-btn" @click="load">重新加载</button>
   </div>
   <ArticleContent v-else :content="displayContent" :hide-outline="['about', 'codeforces', 'luogu'].includes(pageKey)">
     <template #header>
@@ -179,12 +179,15 @@ onMounted(() => {
     <div v-if="pageKey === 'about'" class="about-showcase">
       <div class="about-panel">
         <header class="about-panel-head">
-          <h3>实时算法档案</h3>
+          <h2 class="about-panel-title">实时算法档案</h2>
           <span class="about-panel-pill">{{ totalSolved }} AC</span>
         </header>
         <div class="about-oj-grid">
           <a href="/codeforces.html" class="about-oj-tile" :class="'tier-' + CF_TIER">
-            <span class="about-oj-platform">Codeforces · {{ cf.handle || 'qiushan233' }}</span>
+            <span class="about-oj-platform">
+              <span>Codeforces · {{ cf.handle || 'qiushan233' }}</span>
+              <svg class="oj-chevron about-oj-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+            </span>
             <div class="about-oj-val">
               <strong>{{ cf.rating }}</strong>
               <span>{{ cfRankLabel }}</span>
@@ -192,7 +195,10 @@ onMounted(() => {
             <small>通过 {{ cf.solved }} 题 · 最高 *{{ cf.maxDifficulty }}</small>
           </a>
           <a href="/luogu.html" class="about-oj-tile is-lg">
-            <span class="about-oj-platform">洛谷 · {{ luogu.handle || 'Naiyael' }}</span>
+            <span class="about-oj-platform">
+              <span>洛谷 · {{ luogu.handle || 'Naiyael' }}</span>
+              <svg class="oj-chevron about-oj-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+            </span>
             <div class="about-oj-val">
               <strong>{{ luogu.solved }}</strong>
               <span v-if="luoguBadge" :style="{ color: luoguBadge.hex }">{{ luoguBadge.label }}</span>
@@ -209,7 +215,7 @@ onMounted(() => {
 
       <div v-if="stackItems.length" class="about-panel">
         <header class="about-panel-head">
-          <h3>常用语言与工具</h3>
+          <h2 class="about-panel-title">常用语言与工具</h2>
           <span class="about-panel-pill">{{ stackItems.length }} 项</span>
         </header>
         <div class="about-stack-grid">
@@ -238,3 +244,53 @@ onMounted(() => {
   </ArticleContent>
 </section>
 </template>
+<style scoped>
+.about-panel-title {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font-size: 16px !important;
+  line-height: 1.4 !important;
+  font-weight: 600;
+  letter-spacing: normal;
+  color: var(--folio-ink, #231d16);
+}
+.about-oj-platform {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.about-oj-tile:hover .about-oj-chevron {
+  transform: translateX(2px);
+  color: var(--folio-accent, #256840);
+}
+.managed-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 1.5px solid var(--folio-accent, #256840);
+  border-radius: var(--mc-radius, 2px);
+  background: transparent;
+  color: var(--folio-accent, #256840);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.managed-retry-btn:hover {
+  background: var(--folio-accent, #256840);
+  color: #fffdf8;
+}
+.managed-retry-btn:focus-visible {
+  outline: 2px solid var(--folio-accent, #256840);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .about-oj-tile:hover .about-oj-chevron {
+    transform: none;
+  }
+}
+</style>

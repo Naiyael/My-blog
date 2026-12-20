@@ -48,7 +48,12 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === '/api/platforms/cf' || url.pathname === '/api/platforms/luogu') {
-        if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+        if (request.method !== 'GET') {
+          return Response.json(
+            { error: '请求方式不正确' },
+            { status: 405, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } }
+          );
+        }
         return Response.json(
           await platformData(url.pathname.endsWith('/cf') ? 'cf' : 'luogu', request, ctx),
           { headers: { 'Cache-Control': 'no-store' } }

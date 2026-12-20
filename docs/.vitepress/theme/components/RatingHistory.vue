@@ -3,11 +3,30 @@ import { computed, ref, watch } from 'vue';
 import { usePlatform } from './platform-state';
 
 const { data } = usePlatform('cf');
-const selected = ref(data.value.history.length - 1);
-watch(() => data.value.history.length, () => (selected.value = data.value.history.length - 1));
+const selected = ref(Math.max(0, (data.value.history?.length || 1) - 1));
+const pointRefs = ref([]);
+watch(
+  () => data.value.history.length,
+  (len) => {
+    selected.value = Math.max(0, len - 1);
+    pointRefs.value = [];
+  }
+);
+
+function setPointRef(el, i) {
+  if (el) pointRefs.value[i] = el;
+}
+
+function movePoint(nextIndex) {
+  const len = points.value.length;
+  if (!len) return;
+  const clamped = Math.max(0, Math.min(len - 1, nextIndex));
+  selected.value = clamped;
+  pointRefs.value[clamped]?.focus();
+}
 
 const contest = computed(() => data.value.history[selected.value]);
-const delta = computed(() => contest.value.newRating - contest.value.oldRating);
+const delta = computed(() => (contest.value ? contest.value.newRating - contest.value.oldRating : 0));
 const ceiling = computed(() => Math.max(1600, Math.ceil(Math.max(data.value.maxRating, ...data.value.history.map((c) => c.newRating)) / 400) * 400));
 const ticks = computed(() => Array.from({ length: 4 }, (_, i) => (ceiling.value * (i + 1)) / 4));
 const points = computed(() => {
@@ -16,7 +35,7 @@ const points = computed(() => {
 });
 const path = computed(() => points.value.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' '));
 const area = computed(() => path.value + ` L${points.value.at(-1)?.x ?? 702},212 L52,212 Z`);
-const rank = computed(() => data.value.rank.replace(/\b\w/g, (c) => c.toUpperCase()));
+const rank = computed(() => (data.value.rank ? String(data.value.rank).replace(/\b\w/g, (c) => c.toUpperCase()) : 'Rated'));
 const tier = computed(() => {
   const r = Number(data.value.rating) || 0;
   if (r >= 2400) return 'gm';
@@ -45,8 +64,8 @@ const date = (c) => new Date(c.ratingUpdateTimeSeconds * 1000).toLocaleDateStrin
   <svg viewBox="0 0 750 245" class="history-chart" role="img" :aria-label="`Rating 变化，当前为 ${data.rating}`">
     <defs>
       <linearGradient id="history-fill" x1="0" x2="0" y1="0" y2="1">
-        <stop stop-color="var(--folio-accent, #087589)" stop-opacity=".26"/>
-        <stop offset="1" stop-color="var(--folio-accent, #087589)" stop-opacity="0"/>
+        <stop stop-color="var(--folio-accent, #256840)" stop-opacity=".26"/>
+        <stop offset="1" stop-color="var(--folio-accent, #256840)" stop-opacity="0"/>
       </linearGradient>
     </defs>
     <g v-for="v in ticks" :key="v">
@@ -54,17 +73,36 @@ const date = (c) => new Date(c.ratingUpdateTimeSeconds * 1000).toLocaleDateStrin
       <text x="5" :y="214-v/ceiling*170">{{ v }}</text>
     </g>
     <path :d="area" fill="url(#history-fill)"/>
-    <path :d="path" fill="none" stroke="var(--folio-accent, #087589)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path :d="path" fill="none" stroke="var(--folio-accent, #256840)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
     <g v-for="(p, i) in points" :key="i">
-      <circle v-if="selected === i" :cx="p.x" :cy="p.y" r="10.5" fill="var(--folio-accent, #087589)" fill-opacity=".16"/>
-      <circle :cx="p.x" :cy="p.y" :r="selected === i ? 5.5 : 3.8" :fill="selected === i ? 'var(--folio-accent, #087589)' : 'var(--folio-paper, var(--vp-c-bg))'" stroke="var(--folio-accent, #087589)" stroke-width="2.2"/>
-      <circle :cx="p.x" :cy="p.y" r="14" fill="transparent" role="button" tabindex="0" :aria-label="`${data.history[i].contestName}, Rating ${data.history[i].newRating}`" @mouseenter="selected = i" @focus="selected = i" @click="selected = i" @keydown.enter="selected = i"/>
+      <circle v-if="selected === i" :cx="p.x" :cy="p.y" r="10.5" fill="var(--folio-accent, #256840)" fill-opacity=".16"/>
+      <circle :cx="p.x" :cy="p.y" :r="selected === i ? 5.5 : 3.8" :fill="selected === i ? 'var(--folio-accent, #256840)' : 'var(--folio-paper, var(--vp-c-bg))'" stroke="var(--folio-accent, #256840)" stroke-width="2.2"/>
+      <circle
+        :ref="(el) => setPointRef(el, i)"
+        :cx="p.x"
+        :cy="p.y"
+        r="18"
+        fill="transparent"
+        role="button"
+        tabindex="0"
+        :aria-pressed="selected === i"
+        :aria-label="`${data.history[i].contestName}, Rating ${data.history[i].newRating}`"
+        @mouseenter="selected = i"
+        @focus="selected = i"
+        @click="selected = i"
+        @keydown.enter.prevent="selected = i"
+        @keydown.space.prevent="selected = i"
+        @keydown.left.prevent="movePoint(i - 1)"
+        @keydown.right.prevent="movePoint(i + 1)"
+        @keydown.home.prevent="movePoint(0)"
+        @keydown.end.prevent="movePoint(points.length - 1)"
+      />
     </g>
     <text x="51" y="239">{{ month(data.history[0]) }}</text>
-    <text x="650" y="239">{{ month(data.history.at(-1)) }}</text>
+    <text x="704" y="239" text-anchor="end">{{ month(data.history.at(-1)) }}</text>
   </svg>
 
-  <div class="contest-selected" aria-live="polite">
+  <div v-if="contest" class="contest-selected" aria-live="polite">
     <div>
       <span class="contest-meta-line">{{ date(contest) }}<template v-if="contest.rank"> · Rank #{{ contest.rank }}</template></span>
       <a class="ui-inline-link" :href="`https://codeforces.com/contest/${contest.contestId}`" target="_blank" rel="noopener noreferrer">

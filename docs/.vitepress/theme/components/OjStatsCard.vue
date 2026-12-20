@@ -1,11 +1,31 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import { usePlatform } from './platform-state';
 
 const { data: cf } = usePlatform('cf');
 const { data: luogu } = usePlatform('luogu');
 
 const activeTab = ref('topics');
+const tabTopicsRef = ref(null);
+const tabLuoguRef = ref(null);
+
+function focusTab(next) {
+  activeTab.value = next;
+  nextTick(() => (next === 'topics' ? tabTopicsRef.value : tabLuoguRef.value)?.focus());
+}
+
+function onTabKeydown(e) {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    focusTab(activeTab.value === 'topics' ? 'luogu' : 'topics');
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    focusTab('topics');
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    focusTab('luogu');
+  }
+}
 
 const TOPIC_META = [
   { key: 'greedy', label: '贪心', tone: 'cyan' },
@@ -25,13 +45,13 @@ const TOPIC_META = [
 ];
 
 const LUOGU_COLORS = {
-  Gray: { label: '灰名', hex: '#94a3b8' },
-  Blue: { label: '蓝名', hex: '#3b82f6' },
-  Green: { label: '绿名', hex: '#22a06b' },
-  Orange: { label: '橙名', hex: '#ea7b2e' },
-  Red: { label: '红名', hex: '#e14d58' },
-  Purple: { label: '紫名', hex: '#9333ea' },
-  Cheater: { label: '棕名', hex: '#8b5a2b' },
+  Gray: { label: '灰名', hex: '#5f6875' },
+  Blue: { label: '蓝名', hex: '#1d5ec4' },
+  Green: { label: '绿名', hex: '#1e784f' },
+  Orange: { label: '橙名', hex: '#a8500f' },
+  Red: { label: '红名', hex: '#b82e39' },
+  Purple: { label: '紫名', hex: '#7328ba' },
+  Cheater: { label: '棕名', hex: '#7c4d21' },
 };
 
 const tier = computed(() => {
@@ -166,23 +186,33 @@ const luoguHeatmap = computed(() => {
   <div v-if="topTopics.length || luoguGroups.length" class="oj-insights">
     <div class="oj-tabs" role="tablist" aria-label="Codeforces 与洛谷刷题画像">
       <button
+        id="oj-tab-topics"
+        ref="tabTopicsRef"
         type="button"
         role="tab"
+        aria-controls="oj-panel-topics"
         :aria-selected="activeTab === 'topics'"
+        :tabindex="activeTab === 'topics' ? 0 : -1"
         :class="{ 'is-active': activeTab === 'topics' }"
         @click="activeTab = 'topics'"
+        @keydown="onTabKeydown"
       >CF 专题</button>
       <button
+        id="oj-tab-luogu"
+        ref="tabLuoguRef"
         type="button"
         role="tab"
+        aria-controls="oj-panel-luogu"
         :aria-selected="activeTab === 'luogu'"
+        :tabindex="activeTab === 'luogu' ? 0 : -1"
         :class="{ 'is-active': activeTab === 'luogu' }"
         @click="activeTab = 'luogu'"
+        @keydown="onTabKeydown"
       >洛谷难度</button>
     </div>
 
     <!-- Tab 1: Codeforces Top Topics -->
-    <div v-if="activeTab === 'topics'" class="oj-topics-panel" role="tabpanel" aria-label="Codeforces 擅长专题">
+    <div v-if="activeTab === 'topics'" id="oj-panel-topics" class="oj-topics-panel" role="tabpanel" aria-labelledby="oj-tab-topics">
       <a v-for="topic in topTopics" :key="topic.key" :href="topic.href" class="oj-topic-row" :title="`查看 Codeforces ${topic.label} 相关通过题目`">
         <div class="oj-topic-meta">
           <span class="oj-topic-name">{{ topic.label }}</span>
@@ -198,7 +228,7 @@ const luoguHeatmap = computed(() => {
     </div>
 
     <!-- Tab 2: Luogu Profile + Difficulty Distribution + Activity Heatmap -->
-    <div v-else class="oj-luogu-panel" role="tabpanel" aria-label="洛谷难度分布与刷题活跃度">
+    <div v-else id="oj-panel-luogu" class="oj-luogu-panel" role="tabpanel" aria-labelledby="oj-tab-luogu">
       <div v-if="luoguBadge || luoguProfile.gu || luoguProfile.elo" class="oj-lg-badges">
         <span v-if="luoguBadge" class="oj-lg-pill" :style="{ '--lg-color': luoguBadge.hex }">
           <i aria-hidden="true"></i>{{ luoguBadge.label }}

@@ -1,7 +1,11 @@
 <script setup>
+import { computed } from 'vue';
 import { usePlatform } from './platform-state';
 
 const { data } = usePlatform('cf');
+const submissions = computed(() =>
+  (Array.isArray(data.value.recentSubmissions) ? data.value.recentSubmissions : []).slice(0, 8)
+);
 
 const verdictMap = {
   OK: { label: 'AC', cls: 'is-ac' },
@@ -38,9 +42,9 @@ const date = (s) =>
 
 <template>
 <div class="submission-card">
-  <div class="submission-list">
+  <div v-if="submissions.length" class="submission-list">
     <a
-      v-for="s in (data.recentSubmissions || []).slice(0, 8)"
+      v-for="s in submissions"
       :key="s.id"
       :href="s.url"
       target="_blank"
@@ -57,5 +61,15 @@ const date = (s) =>
       <time>{{ date(s.date) }}</time>
     </a>
   </div>
+  <p v-else class="submission-empty">暂无近期提交记录。</p>
 </div>
 </template>
+<style scoped>
+.submission-empty {
+  margin: 0;
+  padding: 24px 18px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--folio-quiet, #64594c);
+}
+</style>

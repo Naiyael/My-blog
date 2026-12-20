@@ -70,7 +70,7 @@ const preset = computed(() => getPresetMeta(props.icon));
 const imageSrc = computed(() => {
   if (broken.value) return '';
   if (preset.value?.img) return preset.value.img;
-  if (!preset.value && props.icon && (props.icon.startsWith('https://') || props.icon.startsWith('/'))) {
+  if (!preset.value && props.icon && (props.icon.startsWith('https://') || (props.icon.startsWith('/') && !props.icon.startsWith('//')))) {
     return props.icon;
   }
   return '';
@@ -83,10 +83,10 @@ const imageSrc = computed(() => {
     class="stack-icon-img"
     :class="{ 'is-mono-icon': !!preset?.mono }"
     :src="imageSrc"
-    :alt="name"
+    alt=""
+    aria-hidden="true"
     width="16"
     height="16"
-    loading="lazy"
     decoding="async"
     @error="broken = true"
   />

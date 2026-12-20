@@ -5,8 +5,6 @@ layout: page
 ---
 <div class="reading-page content-taxonomy-page">
 
-# 文章分类
-
-<ContentStats mode="categories" />
+<ContentStats mode="categories" standalone />
 
 </div>

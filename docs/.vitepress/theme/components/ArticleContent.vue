@@ -3,10 +3,16 @@ import {ref,computed,watch,onMounted,onUnmounted,nextTick} from 'vue';
 import {renderMarkdownDocument,headingSlug} from './cms-client';
 const props=defineProps({content:{type:String,default:''},compact:{type:Boolean,default:false},hideOutline:{type:Boolean,default:false}});
 const documentData=computed(()=>renderMarkdownDocument(props.content));
-const body=ref(null),headings=ref([]),active=ref(''),mobileToc=ref(null),desktopToc=ref(null),progress=ref(0);
+const body=ref(null),headings=ref([]),active=ref(''),mobileToc=ref(null),desktopToc=ref(null),progress=ref(0),copyStatus=ref('');
 const minLevel=computed(()=>headings.value.length?Math.min(...headings.value.map(item=>item.level)):1);
-let observer,collectFrame=0,scrollFrame=0,initialHashApplied=false,mounted=false;
+let observer,collectFrame=0,scrollFrame=0,jumpFrame=0,initialHashApplied=false,mounted=false;
 const copyTimers=new WeakMap();
+function prefersReducedMotion(){return typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;}
+function scrollToHeading(target,smooth){
+  const marginTop=parseFloat(getComputedStyle(target).scrollMarginTop)||84;
+  const top=Math.max(0,target.getBoundingClientRect().top+window.scrollY-marginTop);
+  window.scrollTo({top,behavior:smooth&&!prefersReducedMotion()?'smooth':'auto'});
+}
 function titleOf(element){const clone=element.cloneNode(true);clone.querySelectorAll('.header-anchor').forEach(node=>node.remove());clone.querySelectorAll('img').forEach(node=>node.replaceWith(document.createTextNode(node.alt)));return clone.textContent.replace(/\s+/g,' ').trim();}
 function collect(){
   if(!body.value)return;const ids=new Set(),entries=[];
@@ -28,34 +34,64 @@ function updateActive(){
 function onScroll(){if(!scrollFrame)scrollFrame=requestAnimationFrame(updateActive);}
 function elementFor(id){return body.value?.querySelector('[id="'+CSS.escape(id)+'"]');}
 function jump(heading){
-  const target=elementFor(heading.id);if(!target)return;if(mobileToc.value)mobileToc.value.open=false;
-  history.replaceState(history.state,'',location.pathname+location.search+'#'+encodeURIComponent(heading.id));active.value=heading.id;
-  nextTick(()=>{target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});target.setAttribute('tabindex','-1');target.focus({preventScroll:true});});
+  const target=elementFor(heading.id);if(!target)return;
+  const wasMobileOpen=Boolean(mobileToc.value?.open);
+  if(mobileToc.value)mobileToc.value.open=false;
+  history.replaceState(history.state,'',location.pathname+location.search+'#'+encodeURIComponent(heading.id));
+  active.value=heading.id;
+  cancelAnimationFrame(jumpFrame);
+  const finish=()=>{
+    jumpFrame=0;
+    scrollToHeading(target,true);
+    target.setAttribute('tabindex','-1');
+    target.focus({preventScroll:true});
+  };
+  nextTick(()=>{
+    if(wasMobileOpen){
+      jumpFrame=requestAnimationFrame(()=>{jumpFrame=requestAnimationFrame(finish);});
+    }else{
+      jumpFrame=requestAnimationFrame(finish);
+    }
+  });
 }
-function followHash(){let id;try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}const target=elementFor(id);if(target){active.value=id;nextTick(()=>target.scrollIntoView({block:'start',behavior:'auto'}));}}
+function followHash(){let id;try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}const target=elementFor(id);if(target){active.value=id;nextTick(()=>scrollToHeading(target,false));}}
 function indent(heading){return {'--toc-level':Math.max(0,heading.level-minLevel.value)};}
 async function copyText(text){
   if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(text);return;}catch{}}
   const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.cssText='position:fixed;opacity:0;pointer-events:none';document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok)throw new Error('copy failed');
 }
+function announceCopy(message){
+  copyStatus.value='';
+  nextTick(()=>{copyStatus.value=message;});
+}
 async function onProseClick(event){
   const button=event.target.closest?.('.code-copy-btn');if(!button)return;
   const code=button.closest('.code-block')?.querySelector('code')?.textContent;if(code==null)return;
   const label=button.querySelector('span');
+  clearTimeout(copyTimers.get(button));
   try{
     await copyText(code);
-    button.classList.add('is-copied');if(label)label.textContent='已复制';
-    clearTimeout(copyTimers.get(button));
-    copyTimers.set(button,setTimeout(()=>{button.classList.remove('is-copied');if(label)label.textContent='复制';},1800));
-  }catch{if(label)label.textContent='复制失败';}
+    button.classList.remove('is-error');
+    button.classList.add('is-copied');
+    if(label)label.textContent='已复制';
+    announceCopy('代码已复制到剪贴板');
+    copyTimers.set(button,setTimeout(()=>{button.classList.remove('is-copied','is-error');if(label)label.textContent='复制';},1800));
+  }catch{
+    button.classList.remove('is-copied');
+    button.classList.add('is-error');
+    if(label)label.textContent='复制失败';
+    announceCopy('复制代码失败');
+    copyTimers.set(button,setTimeout(()=>{button.classList.remove('is-copied','is-error');if(label)label.textContent='复制';},2000));
+  }
 }
 watch(()=>props.content,()=>{if(mounted){initialHashApplied=false;nextTick(scheduleCollect);}},{flush:'post'});
 watch(active,()=>nextTick(()=>{const list=desktopToc.value?.querySelector('ol'),link=list?.querySelector('.is-active');if(!list||!link)return;const bounds=list.getBoundingClientRect(),entry=link.getBoundingClientRect();if(entry.top<bounds.top)list.scrollTop+=entry.top-bounds.top-8;else if(entry.bottom>bounds.bottom)list.scrollTop+=entry.bottom-bounds.bottom+8;}));
 onMounted(()=>{mounted=true;collect();observer=new MutationObserver(scheduleCollect);observer.observe(body.value,{childList:true,subtree:true,characterData:true});window.addEventListener('scroll',onScroll,{passive:true});window.addEventListener('resize',onScroll);window.addEventListener('hashchange',followHash);});
-onUnmounted(()=>{mounted=false;observer?.disconnect();cancelAnimationFrame(collectFrame);cancelAnimationFrame(scrollFrame);window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onScroll);window.removeEventListener('hashchange',followHash);});
+onUnmounted(()=>{mounted=false;observer?.disconnect();cancelAnimationFrame(collectFrame);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(jumpFrame);window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onScroll);window.removeEventListener('hashchange',followHash);});
 </script>
 <template>
 <div class="article-reader" :class="{'has-outline':headings.length&&!hideOutline,'is-compact':compact}">
+  <span class="cms-sr-only" role="status" aria-live="polite">{{copyStatus}}</span>
   <div v-if="!compact&&progress>0.004" class="reading-progress" aria-hidden="true"><span :style="{transform:`scaleX(${progress})`}"></span></div>
   <div class="article-main">
     <header v-if="$slots.header" class="article-header"><slot name="header" /></header>
